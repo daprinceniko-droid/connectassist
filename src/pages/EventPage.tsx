@@ -1,31 +1,20 @@
-import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useStore } from '../state/StoreProvider'
-import { useToast } from '../state/ToastProvider'
 import { Back } from '../components/ui'
 import NotesBox from '../components/NotesBox'
 import PlanSvg from '../components/PlanSvg'
 import { floorPlanName, floorPlansOf, statLabel } from '../lib/plan'
 import { isUpcoming, needsUpdate, pct, peopleOf, whenFull, whenShort } from '../lib/select'
-import { EXTEND_BY, cloneOccurrence, nextDates, repeatEvery } from '../lib/recurrence'
+import { repeatEvery } from '../lib/recurrence'
 import { fmtFull, todayISO } from '../lib/dates'
 
 export default function EventPage() {
   const { id } = useParams()
-  const { events, contacts, patchEvent, saveEvents } = useStore()
-  const toast = useToast()
-  const [editStaff, setEditStaff] = useState(false)
+  const { events, contacts, patchEvent } = useStore()
   const e = events.find((x) => x.id === id)
   if (!e) return <div className="page"><div className="topbar"><Back to="/" label="Home" /><Back to="/gallery" label="Gallery" /></div><p className="subtitle" style={{ marginTop: 24 }}>That event no longer exists.</p></div>
 
   const series = e.seriesId && e.repeat ? events.filter((x) => x.seriesId === e.seriesId).sort((a, b) => a.date.localeCompare(b.date)) : []
-  const extend = async () => {
-    if (!e.repeat || !e.seriesId || series.length === 0) return
-    const last = series[series.length - 1]
-    const dates = nextDates(series[0].date, e.repeat, last.date, EXTEND_BY)
-    await saveEvents(dates.map((d) => cloneOccurrence(last, d, e.seriesId!, e.repeat!)))
-    toast(`${dates.length} more events added, until ${fmtFull(dates[dates.length - 1])}`)
-  }
   const people = peopleOf(e, contacts)
   const floorPlans = floorPlansOf(e)
   const rooms = floorPlans.length ? floorPlans.map(floorPlanName) : [e.room].filter(Boolean)
@@ -34,7 +23,7 @@ export default function EventPage() {
   const logged = e.actualGuests != null
   const share = logged ? pct(e.actualGuests!, e.expectedGuests) : null
   const upcoming = isUpcoming(e)
-  const chips = (list: typeof people) => list.length ? list.map((p) => <Link key={p.id} className="pill link" to={`/contacts?c=${p.id}`}>{p.name}</Link>) : <span style={{ fontWeight: 400, color: 'var(--muted)' }}>None</span>
+  const chips = (list: typeof people) => list.length ? list.map((p) => <span key={p.id}>{p.name}</span>) : <span style={{ fontWeight: 400, color: 'var(--muted)' }}>None</span>
 
   return (
     <div className="page">
@@ -45,13 +34,28 @@ export default function EventPage() {
           <p className="subtitle">{whenShort(e)} · {rooms.join(', ')} · {e.type}</p>
         </div>
         <div className="actions">
-          {(e.needsFloorPlan || floorPlans.length > 0) && <Link className="btn" to={`/events/${e.id}/floorplan?back=event`}>Floor plans</Link>}
           <Link className="btn" to={`/events/${e.id}/edit`}>Edit</Link>
           <Link className="btn primary" to={`/events/new?from=${e.id}`}>Reuse this event</Link>
         </div>
       </div>
 
       <div className="event-grid">
+        {upcoming ? (
+          <section className="card dark" aria-label="To Do List">
+            <div className="card-head"><span className="eyebrow">To Do</span><span className="pill">{e.todos.filter((todo) => todo.done).length}/{e.todos.length} done</span></div>
+            {e.todos.length ? (
+              <ul className="todo">
+                {e.todos.map((todo) => (
+                  <li key={todo.id}>
+                    <button aria-pressed={todo.done} className={todo.done ? 'done' : ''} onClick={() => patchEvent(e.id, { todos: e.todos.map((item) => item.id === todo.id ? { ...item, done: !item.done } : item) })}>
+                      <span className="box">{todo.done ? '✓' : ''}</span>{todo.text}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="muted" style={{ margin: 0 }}>No to-dos added for this event.</p>}
+          </section>
+        ) : (
         <section className="card dark" aria-label="Attendance" style={{ minHeight: 520, display: 'flex', flexDirection: 'column' }}>
           <div className="card-head"><span className="eyebrow">Attendance</span>
             {logged ? <span className="pill">Logged</span> : needsUpdate(e) ? <span className="pill">Needs update</span> : <span className="pill">{upcoming ? 'Upcoming' : 'Today'}</span>}</div>
@@ -74,32 +78,31 @@ export default function EventPage() {
             </>
           )}
         </section>
+        )}
 
-        <section className="card" aria-label="Key details">
-          <div className="card-head"><span className="eyebrow">Key details</span></div>
-          <div className="kv"><span>Date &amp; time</span><span>{whenFull(e)}</span></div>
-          <div className="kv"><span>Booked by</span><span>{e.bookedBy || '—'}</span></div>
-          {series.length > 0 && e.repeat && (
-            <div className="kv"><span>Repeats</span>
-              <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                <span>{repeatEvery(e.repeat)} · {series.filter((x) => x.date >= todayISO()).length} upcoming, until {fmtFull(series[series.length - 1].date)}</span>
-                <button className="btn sm" onClick={extend}>Add {EXTEND_BY} more</button>
-              </span></div>)}
-          <div className="kv"><span>Rooms</span><span>{rooms.join(', ')}</span></div>
-          <div className="kv"><span>Type</span><span>{e.type}</span></div>
-          <div className="kv"><span>DJ</span><span>{chips(djs)}</span></div>
-          <div className="kv"><span>Vendors</span><span>{chips(vendors)}</span></div>
-          <div className="kv"><span>Staff on shift</span>
-            {editStaff ? (
-              <input className="input" style={{ width: 90, padding: '8px 12px' }} type="number" min={0} autoFocus defaultValue={e.staffCount ?? ''}
-                aria-label="Staff on shift"
-                onBlur={(ev) => { const v = ev.target.value; patchEvent(e.id, { staffCount: v === '' ? null : Math.max(0, Number(v)) }); setEditStaff(false) }}
-                onKeyDown={(ev) => ev.key === 'Enter' && (ev.target as HTMLInputElement).blur()} />
-            ) : <button className="inline-edit" onClick={() => setEditStaff(true)}>{e.staffCount != null ? e.staffCount : 'Add'}</button>}
-          </div>
-          <span className="eyebrow" style={{ display: 'block', margin: '18px 0 10px' }}>Notes</span>
-          <NotesBox white value={e.notes} onSave={(v) => patchEvent(e.id, { notes: v })} />
-        </section>
+        <div className="stack">
+          <section className="card" aria-label="Rundown - BEO">
+            <div className="card-head"><span className="eyebrow">Rundown - BEO</span></div>
+            <div className="mini-rundown">{e.schedule.length === 0 ? <span style={{ color: 'var(--muted)' }}>No timeline yet</span> : e.schedule.slice(0, 4).map((s) => <div key={s.id}><b>{s.time}</b>{s.title}</div>)}</div>
+            <Link className="link-arrow" style={{ marginTop: 14 }} to={`/events/${e.id}/rundown`}>Open rundown ↗</Link>
+          </section>
+
+          <section className="card" aria-label="Key details">
+            <div className="card-head"><span className="eyebrow">Key details</span></div>
+            <div className="kv"><span>Date &amp; time</span><span>{whenFull(e)}</span></div>
+            <div className="kv"><span>Booked by</span><span>{e.bookedBy || '—'}</span></div>
+            {series.length > 0 && e.repeat && (
+              <div className="kv"><span>Repeats</span>
+                <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <span>{repeatEvery(e.repeat)} · {series.filter((x) => x.date >= todayISO()).length} upcoming, until {fmtFull(series[series.length - 1].date)}</span>
+                </span></div>)}
+            <div className="kv"><span>Rooms</span><span>{rooms.join(', ')}</span></div>
+            <div className="kv"><span>Type</span><span>{e.type}</span></div>
+            <div className="kv"><span>DJ</span><span>{chips(djs)}</span></div>
+            <div className="kv"><span>Vendors</span><span>{chips(vendors)}</span></div>
+            <div className="kv"><span>Staff on shift</span><span>{e.staffCount ?? '—'}</span></div>
+          </section>
+        </div>
 
         <div className="stack">
           {(e.needsFloorPlan || floorPlans.length > 0) && (
@@ -116,23 +119,9 @@ export default function EventPage() {
               )) : <div className="fp-preview" aria-hidden style={{ display: 'grid', placeItems: 'center', color: 'var(--muted)', fontSize: 14, aspectRatio: 2.2 }}>No floor plan saved yet</div>}
               <Link className="link-arrow" to={`/events/${e.id}/floorplan?back=event`}>{floorPlans.length ? 'Manage rooms' : 'Create floor plan'} ↗</Link>
             </section>)}
-          {e.todos.length > 0 && (
-            <section className="card dark" aria-label="To do">
-              <div className="card-head"><span className="eyebrow">To Do</span><span className="pill">{e.todos.filter((todo) => todo.done).length}/{e.todos.length} done</span></div>
-              <ul className="todo">
-                {e.todos.map((todo) => (
-                  <li key={todo.id}>
-                    <button aria-pressed={todo.done} className={todo.done ? 'done' : ''} onClick={() => patchEvent(e.id, { todos: e.todos.map((item) => item.id === todo.id ? { ...item, done: !item.done } : item) })}>
-                      <span className="box">{todo.done ? '✓' : ''}</span>{todo.text}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>)}
-          <section className="card" aria-label="Rundown - BEO">
-            <div className="card-head"><span className="eyebrow">Rundown - BEO</span></div>
-            <div className="mini-rundown">{e.schedule.length === 0 ? <span style={{ color: 'var(--muted)' }}>No timeline yet</span> : e.schedule.slice(0, 4).map((s) => <div key={s.id}><b>{s.time}</b>{s.title}</div>)}</div>
-            <Link className="link-arrow" style={{ marginTop: 14 }} to={`/events/${e.id}/rundown`}>Open rundown ↗</Link>
+          <section className="card" aria-label="Notes">
+            <span className="eyebrow" style={{ display: 'block', marginBottom: 10 }}>Notes</span>
+            <NotesBox white value={e.notes} onSave={(v) => patchEvent(e.id, { notes: v })} />
           </section>
         </div>
       </div>

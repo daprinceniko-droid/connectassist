@@ -14,7 +14,7 @@ export default function NotesBox({ value, onSave, white = false, rows }: { value
   return (
     <>
       <textarea className={white ? 'white-box' : 'notes-area'} style={white ? { width: '100%', border: 0, minHeight: 90, resize: 'vertical', font: 'inherit' } : undefined}
-        rows={rows} aria-label="Notes" placeholder="Anything worth remembering for next time…" value={v} onChange={(e) => change(e.target.value)} />
+        rows={rows} aria-label="Notes" placeholder="Anything else..." value={v} onChange={(e) => change(e.target.value)} />
       <p className="saved" aria-live="polite">{state === 'dirty' ? 'Saving…' : 'Saved automatically'}</p>
     </>
   )

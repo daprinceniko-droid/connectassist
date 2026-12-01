@@ -45,6 +45,7 @@ export default function EventForm() {
   const [room, setRoom] = useState(editing?.room ?? ROOMS[2])
   const [type, setType] = useState<EventType>(editing?.type ?? 'Events')
   const [guests, setGuests] = useState(editing?.expectedGuests?.toString() ?? '')
+  const [staffCount, setStaffCount] = useState(editing?.staffCount?.toString() ?? '')
   const [needsFP, setNeedsFP] = useState(editing?.needsFloorPlan ?? true)
   const [todos, setTodos] = useState<Todo[]>(editing?.todos ?? [])
   const [custom, setCustom] = useState('')
@@ -52,7 +53,6 @@ export default function EventForm() {
   const [usedFrom, setUsedFrom] = useState<string | null>(null)
   const [repeat, setRepeat] = useState<Repeat | ''>('')
   const [until, setUntil] = useState('')
-  const [applyAll, setApplyAll] = useState(false)
   const [contactIds, setContactIds] = useState<string[]>(editing?.contactIds ?? [])
   const [cover, setCover] = useState<string | null>(editing?.coverUrl ?? null)
   const [notes, setNotes] = useState(editing?.notes ?? '')
@@ -68,8 +68,12 @@ export default function EventForm() {
   const past = useMemo(() => [...events].sort(byDateDesc), [events])
   const applyFrom = (srcId: string) => {
     const s = events.find((e) => e.id === srcId); if (!s) return
+    setName(s.name); setDate(s.date); setTime(s.time); setEndDate(s.endDate ?? ''); setEndTime(s.endTime ?? '')
     setType(s.type); setRoom(s.room); setGuests(s.expectedGuests?.toString() ?? ''); setNeedsFP(s.needsFloorPlan)
-    setContactIds(s.contactIds); setFrom(srcId); setUsedFrom(srcId); setSrcPlans(floorPlansOf(s)); toast(`Started from ${s.name}`)
+    setStaffCount(s.staffCount?.toString() ?? '')
+    setContactIds(s.contactIds); setTodos(s.todos.map((todo) => ({ ...todo, id: uid(), done: false })))
+    setBookedBy(s.bookedBy); setCover(s.coverUrl); setNotes(s.notes)
+    setFrom(srcId); setUsedFrom(srcId); setSrcPlans(floorPlansOf(s)); toast(`Started from ${s.name}`)
   }
   useEffect(() => { const f = sp.get('from'); if (f && !editing) applyFrom(f) /* eslint-disable-next-line */ }, [])
 
@@ -90,9 +94,9 @@ export default function EventForm() {
   const untilValue = until || (repeat && date ? defaultUntil(date, repeat) : '')
   const dates = repeat && date && untilValue ? seriesDates(date, repeat, untilValue) : []
   const upcomingInSeries = editing?.seriesId ? events.filter((x) => x.seriesId === editing.seriesId && x.id !== editing.id && x.date >= todayISO()) : []
+  const otherInSeries = editing?.seriesId ? events.filter((x) => x.seriesId === editing.seriesId && x.id !== editing.id) : []
 
-  const submit = async (ev: FormEvent) => {
-    ev.preventDefault()
+  const saveForm = async (applyToAll = false) => {
     const er: Record<string, string> = {}
     if (!name.trim()) er.name = 'Give the event a name.'
     if (!date) er.date = 'Pick a date.'
@@ -100,6 +104,7 @@ export default function EventForm() {
     if (date && endDateValue < date) er.endDate = 'The end date can’t be before the start date.'
     else if (date && time && endTime && `${endDateValue} ${endTime}` <= `${date} ${time}`) er.endTime = 'The end has to be after the start.'
     if (guests && (!/^\d+$/.test(guests))) er.guests = 'Use a whole number.'
+    if (staffCount && (!/^\d+$/.test(staffCount))) er.staffCount = 'Use a whole number of 0 or more.'
     if (!editing && repeat) {
       if (!untilValue || untilValue < date) er.until = 'Pick an end date on or after the start date.'
       else if (dates.length > MAX_OCCURRENCES) er.until = `That makes more than ${MAX_OCCURRENCES} events. Pick an earlier end date; you can add more later.`
@@ -108,23 +113,24 @@ export default function EventForm() {
     if (Object.keys(er).length) return
     const base = {
       name: name.trim(), date, time, endDate: endDateValue > date ? endDateValue : null, endTime: endTime || null, room, type,
-      expectedGuests: guests ? Number(guests) : null, needsFloorPlan: needsFP, contactIds, coverUrl: cover, notes, bookedBy: bookedBy.trim(), todos,
+      expectedGuests: guests ? Number(guests) : null, staffCount: staffCount ? Number(staffCount) : null,
+      needsFloorPlan: needsFP, contactIds, coverUrl: cover, notes, bookedBy: bookedBy.trim(), todos,
     }
     if (editing) {
       const mine = { ...editing, ...base }
-      if (applyAll && upcomingInSeries.length) {
+      if (applyToAll && otherInSeries.length) {
         // Only the things that define the series. Dates, notes, timelines and floor plans stay as they are on each event.
-        const shared = { name: base.name, time: base.time, endTime: base.endTime, room: base.room, type: base.type, expectedGuests: base.expectedGuests, needsFloorPlan: base.needsFloorPlan, contactIds: base.contactIds, bookedBy: base.bookedBy }
-        await saveEvents([mine, ...upcomingInSeries.map((x) => ({ ...x, ...shared }))])
-        toast(`Updated this event and ${upcomingInSeries.length} upcoming`)
+        const shared = { name: base.name, time: base.time, endTime: base.endTime, room: base.room, type: base.type, expectedGuests: base.expectedGuests, staffCount: base.staffCount, needsFloorPlan: base.needsFloorPlan, contactIds: base.contactIds, bookedBy: base.bookedBy }
+        await saveEvents([mine, ...otherInSeries.map((x) => ({ ...x, ...shared }))])
+        toast(`Updated this event and ${otherInSeries.length} repeated events`)
       } else { await saveEvent(mine); toast('Event updated') }
       nav(`/events/${editing.id}`)
     } else {
       const src = usedFrom ? events.find((x) => x.id === usedFrom) : undefined
       const copiedPlans = srcPlans.length && srcPlans[0].room === room ? srcPlans.map(clonePlan) : []
       const rec: EventRec = {
-        id: uid(), ...base, actualGuests: null, rating: null, reflection: '', floorPlan: needsFP ? copiedPlans[0] ?? null : null, floorPlans: needsFP ? copiedPlans : [], staffCount: null,
-        // No auto-fill: only a reused event brings its timeline and food/beverage text along
+        id: uid(), ...base, actualGuests: null, rating: null, reflection: '', floorPlan: copiedPlans[0] ?? null, floorPlans: copiedPlans,
+        // Keep the new event's timeline aligned with its copied start time.
         schedule: src ? reuseSchedule(src.schedule, src.time, time) : [], foodBeverage: src?.foodBeverage ?? '',
         shareToken: null, isSample: false, createdAt: new Date().toISOString(), seriesId: null, repeat: null,
       }
@@ -138,8 +144,13 @@ export default function EventForm() {
         await saveEvent(rec)
         toast(src ? `Event created. Timeline copied from ${src.name}` : 'Event created')
       }
-      nav(`/events/${rec.id}/rundown`)
+      nav(`/events/${rec.id}`)
     }
+  }
+
+  const submit = async (ev: FormEvent) => {
+    ev.preventDefault()
+    await saveForm()
   }
 
   return (
@@ -150,7 +161,7 @@ export default function EventForm() {
       </div>
       <h1 className="title">{editing ? 'Edit event' : 'New event'}</h1>
       <p className="subtitle" style={{ marginBottom: 36 }}>
-        {editing ? 'Change the basics of this event.' : 'The basics for this event. You build the timeline yourself in the rundown, or start from a past event to reuse its timeline.'}
+        {editing ? 'Change the basics of this event.' : 'The basics for this event. You build the timeline yourself in the rundown, or start from a past event to reuse its details.'}
       </p>
       <form className="form-grid" onSubmit={submit} noValidate>
         <div className="card form-card">
@@ -188,11 +199,6 @@ export default function EventForm() {
             <p className="hint" style={{ marginTop: -6 }}>
               Creates <b>{dates.length > MAX_OCCURRENCES ? `more than ${MAX_OCCURRENCES}` : dates.length} event{dates.length === 1 ? '' : 's'}</b>: {dates.slice(0, 3).map(fmtFull).join(', ')}{dates.length > 3 ? ` … ${fmtFull(dates[dates.length - 1])}` : ''}. Each one keeps its own guest count and reflection.
             </p>)}
-          {editing?.seriesId && editing.repeat && (
-            <label className="auto-note" style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '4px 0 18px' }}>
-              <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} />
-              <span>This event repeats {repeatEvery(editing.repeat)}. Apply name, time, room, type, guests, vendors and floor plan setting to the {upcomingInSeries.length} upcoming event{upcomingInSeries.length === 1 ? '' : 's'} in the series too.</span>
-            </label>)}
           <div className="grid-2">
             <div className="field"><label htmlFor="r">Room / layout</label>
               <select id="r" className="select" value={room} onChange={(e) => setRoom(e.target.value)}>
@@ -209,6 +215,9 @@ export default function EventForm() {
               <select id="fp" className="select" value={needsFP ? 'yes' : 'no'} onChange={(e) => setNeedsFP(e.target.value === 'yes')}>
                 <option value="yes">Needed</option><option value="no">Not needed</option></select></div>
           </div>
+          <div className="field"><label htmlFor="sc">Staff on shift</label>
+            <input id="sc" type="number" min={0} step={1} className="input" value={staffCount} onChange={(e) => setStaffCount(e.target.value)} aria-invalid={!!errs.staffCount} />
+            {errs.staffCount && <p className="error-text">{errs.staffCount}</p>}</div>
           <div className="field picker"><label htmlFor="v">External</label>
             <input id="v" className="input" autoComplete="off" placeholder="Search the vendor directory…" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }}
               onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
@@ -238,11 +247,14 @@ export default function EventForm() {
             </div>
           </div>
           <div className="form-foot">
-            {!editing ? <div className="auto-note"><span className="tick">✓</span>{usedFrom ? 'The timeline will be copied from the past event' : 'You build the timeline in the rundown next'}</div>
+            {!editing ? <div className="auto-note"><span className="tick">✓</span>{usedFrom ? 'Details and timeline will be copied from the past event' : 'You build the timeline in the rundown next'}</div>
               : <button type="button" className="btn outline" onClick={() => setConfirmDel(true)}>Delete event</button>}
-            <div style={{ display: 'flex', gap: 12 }}>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <button type="button" className="btn outline" onClick={() => nav(-1)}>Cancel</button>
-              <button className="btn primary">{editing ? 'Save changes' : 'Create event'}</button>
+              <button type="submit" className="btn primary">{editing ? 'Save changes' : 'Create event'}</button>
+              {editing?.seriesId && editing.repeat && otherInSeries.length > 0 && (
+                <button type="button" className="btn outline" onClick={() => saveForm(true)}>Save changes and apply to all other repeated events</button>
+              )}
             </div>
           </div>
         </div>
@@ -251,7 +263,7 @@ export default function EventForm() {
           {!editing && (
             <div className="card dark" style={{ padding: 24 }}>
               <h3 style={{ margin: 0, fontSize: 22 }}>Start from a past event</h3>
-              <p className="muted" style={{ margin: '4px 0 16px', color: 'var(--main-foreground)', opacity: .78, fontSize: 14 }}>Reuse its floor plan, room and vendors</p>
+              <p className="muted" style={{ margin: '4px 0 16px', color: 'var(--main-foreground)', opacity: .78, fontSize: 14 }}>Reuse its details, cover picture, floor plan and vendors</p>
               <div style={{ display: 'flex', gap: 12 }}>
                 <select className="select" aria-label="Past event" style={{ background: '#222', color: '#fff', backgroundImage: undefined }} value={from} onChange={(e) => setFrom(e.target.value)}>
                   <option value="">None — start blank</option>{past.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>

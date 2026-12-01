@@ -62,16 +62,24 @@ create table if not exists floor_plan_presets (
   created_at timestamptz not null default now()
 );
 
+create table if not exists user_preferences (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  palette_id text not null default '0'
+);
+
 -- Only the two signed-in users (Pawl + the Connector Intern) can touch data.
 alter table contacts enable row level security;
 alter table events enable row level security;
 alter table floor_plan_presets enable row level security;
+alter table user_preferences enable row level security;
 drop policy if exists "team full access" on contacts;
 drop policy if exists "team full access" on events;
 drop policy if exists "team full access" on floor_plan_presets;
+drop policy if exists "users manage own preferences" on user_preferences;
 create policy "team full access" on contacts for all to authenticated using (true) with check (true);
 create policy "team full access" on events for all to authenticated using (true) with check (true);
 create policy "team full access" on floor_plan_presets for all to authenticated using (true) with check (true);
+create policy "users manage own preferences" on user_preferences for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- GDPR: deleting a contact also removes it from every event that referenced it.
 create or replace function scrub_deleted_contact() returns trigger language plpgsql as $$

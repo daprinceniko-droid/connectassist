@@ -49,6 +49,8 @@ Restart the dev server after changing environment variables. Do not put a Supaba
 3. In Supabase Authentication, disable public sign-ups and create accounts for the authorized team members.
 4. Add the project URL and anon key to `.env` locally and to the deployment environment.
 
+For an existing project, run [`supabase/migration_v5.sql`](./supabase/migration_v5.sql) to add account-specific color palette preferences.
+
 The schema can be re-run to apply its table, column, index, policy, and function definitions. Row-level security restricts the app's data tables to authenticated users. Public share links expose only the selected event rundown and limited contact names/categories; they do not expose contact details or post-event reflections.
 
 ## Build and preview

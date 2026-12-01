@@ -24,7 +24,7 @@ function ItemModal({ item, start, defaultTime, onSave, onDelete, onClose }: { it
           {STANDARD_ELEMENTS.map((s) => (
             <button key={s.label} type="button" className="chip" style={{ background: '#f3f3f3' }} onClick={() => { setTitle(s.title); setOwner(s.owner); setTime(shiftTime(start, s.lead)) }}>{s.label}</button>))}
         </div>)}
-      <div className="grid-2">
+      <div className="grid-2 timeline-fields">
         <div className="field"><label htmlFor="it">Time</label><input id="it" type="time" className="input" value={time} onChange={(e) => setTime(e.target.value)} /></div>
         <div className="field"><label htmlFor="io">Who</label>
           <input id="io" list="owners" className="input" value={owner} onChange={(e) => setOwner(e.target.value)} />

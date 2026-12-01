@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { supabase, supabaseConfigured } from '../data/supabaseClient'
 
 interface AuthState {
-  user: { name: string; email: string } | null
+  user: { id: string | null; name: string; email: string } | null
   loading: boolean
   demo: boolean
   signIn: (email: string, password: string) => Promise<string | null>
@@ -17,14 +17,18 @@ const nameFrom = (email: string) => {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthState['user']>(supabaseConfigured ? null : { name: 'Pawl', email: '' })
+  const [user, setUser] = useState<AuthState['user']>(supabaseConfigured ? null : { id: null, name: 'Pawl', email: '' })
   const [loading, setLoading] = useState(supabaseConfigured)
 
   useEffect(() => {
     if (!supabaseConfigured) return
-    const apply = (email?: string | null) => setUser(email ? { email, name: nameFrom(email) } : null)
-    supabase.auth.getSession().then(({ data }) => { apply(data.session?.user.email); setLoading(false) })
-    const { data: sub } = supabase.auth.onAuthStateChange((_e: unknown, s: { user: { email?: string } } | null) => apply(s?.user.email))
+    const apply = (id?: string | null, email?: string | null) => setUser((current) => {
+      if (!id || !email) return current === null ? current : null
+      if (current?.id === id && current.email === email) return current
+      return { id, email, name: nameFrom(email) }
+    })
+    supabase.auth.getSession().then(({ data }) => { apply(data.session?.user.id, data.session?.user.email); setLoading(false) })
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => apply(s?.user.id, s?.user.email))
     return () => sub.subscription.unsubscribe()
   }, [])
 

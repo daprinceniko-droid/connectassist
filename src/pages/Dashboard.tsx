@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../state/StoreProvider'
 import { useAuth } from '../state/AuthProvider'
+import { useToast } from '../state/ToastProvider'
+import { loadPalettePreference, savePalettePreference } from '../data/palettePreferences'
 import { applyPalette, getPaletteId, PALETTES, PALETTE_STORAGE_KEY, type PaletteId } from '../lib/palettes'
 import { addDays, fmtCal, monthGrid, monthName, parseISO, todayISO, weekdayLetters } from '../lib/dates'
 import { byDateAsc, lastDay, nextUp, whenShort } from '../lib/select'
@@ -9,16 +11,62 @@ import { byDateAsc, lastDay, nextUp, whenShort } from '../lib/select'
 export default function Dashboard() {
   const { events, contacts, patchEvent, hasSample, removeSample, loadSample } = useStore()
   const { user, demo, signOut } = useAuth()
+  const userId = user?.id
+  const toast = useToast()
   const nav = useNavigate()
   const [q, setQ] = useState('')
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const palettePickerRef = useRef<HTMLDivElement>(null)
   const [palette, setPalette] = useState<PaletteId>(() => getPaletteId(window.localStorage.getItem(PALETTE_STORAGE_KEY)))
+  const [paletteReady, setPaletteReady] = useState(false)
   useEffect(() => {
     applyPalette(palette)
     window.localStorage.setItem(PALETTE_STORAGE_KEY, palette)
   }, [palette])
+  useEffect(() => {
+    let active = true
+    if (!userId) {
+      setPaletteReady(true)
+      return () => { active = false }
+    }
+
+    setPaletteReady(false)
+    const load = async () => {
+      try {
+        const saved = await loadPalettePreference(userId)
+        if (!active) return
+        const selected = saved
+          ? getPaletteId(saved)
+          : getPaletteId(window.localStorage.getItem(PALETTE_STORAGE_KEY))
+        setPalette(selected)
+        if (!saved) {
+          try {
+            await savePalettePreference(userId, selected)
+          } catch (error) {
+            if (active) toast(`Couldn’t save your color palette: ${(error as Error).message}`, 'error')
+          }
+        }
+        if (active) setPaletteReady(true)
+      } catch (error) {
+        if (active) {
+          setPaletteReady(true)
+          toast(`Couldn’t load your color palette: ${(error as Error).message}`, 'error')
+        }
+      }
+    }
+    void load()
+    return () => { active = false }
+  }, [toast, userId])
+
+  const choosePalette = (selected: PaletteId) => {
+    setPalette(selected)
+    if (userId) {
+      void savePalettePreference(userId, selected).catch((error: unknown) => {
+        toast(`Couldn’t save your color palette: ${(error as Error).message}`, 'error')
+      })
+    }
+  }
   useEffect(() => {
     if (!paletteOpen) return
     const closeOnOutsideClick = (event: PointerEvent) => {
@@ -104,7 +152,7 @@ export default function Dashboard() {
         </form>
         <div className="who">
           <div className="theme-picker" ref={palettePickerRef}>
-            <button className="btn sm theme-toggle" aria-label="Change color scheme" title="Change color scheme" aria-expanded={paletteOpen} onClick={() => setPaletteOpen((open) => !open)}>
+            <button className="btn sm theme-toggle" aria-label="Change color scheme" title="Change color scheme" aria-expanded={paletteOpen} disabled={!paletteReady} onClick={() => setPaletteOpen((open) => !open)}>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M7 10.5 13.5 4l6.5 6.5-6.5 6.5H7a3 3 0 0 1 0-6h5" />
                 <path d="m13.5 4 6.5 6.5M7 17v3h12v-3" />
@@ -120,7 +168,8 @@ export default function Dashboard() {
                       key={option.id}
                       className={`theme-option ${palette === option.id ? 'selected' : ''}`}
                       aria-pressed={palette === option.id}
-                      onClick={() => setPalette(option.id)}
+                      disabled={!paletteReady}
+                      onClick={() => choosePalette(option.id)}
                     >
                       <span className="theme-swatches" aria-hidden="true">
                         {option.colors.map((color, index) => <i key={index} style={{ backgroundColor: color }} />)}

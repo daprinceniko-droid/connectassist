@@ -172,9 +172,6 @@ h1.title { font-size: 48px; line-height: 1.05; letter-spacing: -0.03em; font-wei
 .mini-rundown b { width: 48px; font-weight: 600; }
 .link-arrow { font-weight: 600; font-size: 14px; display: inline-flex; gap: 4px; }
 .fp-preview { border: 2px solid var(--ink); border-radius: 18px; background: #fff; color: #0a0a0a; aspect-ratio: 2.7; position: relative; overflow: hidden; }
-.inline-edit { background: none; border: 0; font-weight: 600; font-size: 15px; padding: 4px 8px; border-radius: 10px; }
-.inline-edit:hover { background: #fff; }
-
 /* Rundown */
 .rundown-grid { display: grid; grid-template-columns: 1.1fr .9fr .8fr; gap: 28px; align-items: start; }
 .rows { display: flex; flex-direction: column; gap: 8px; }
@@ -220,6 +217,9 @@ h1.title { font-size: 48px; line-height: 1.05; letter-spacing: -0.03em; font-wei
 .modal .lead { margin: 0 0 22px; color: #666; }
 .modal .field + .field, .modal .grid-2 + .field, .modal .field + .grid-2 { margin-top: 16px; }
 .modal .input, .modal .select, .modal .textarea { background: var(--card); color: #0a0a0a; }
+.modal .timeline-fields { align-items: start; }
+.modal .timeline-fields > .field { min-width: 0; }
+.modal .timeline-fields .input { height: 54px; }
 .modal .foot { display: flex; gap: 12px; justify-content: flex-end; margin-top: 26px; flex-wrap: wrap; }
 .modal .foot .left { margin-right: auto; }
 .toast-wrap { position: fixed; left: 0; right: 0; bottom: 28px; display: flex; justify-content: center; pointer-events: none; z-index: 80; padding: 0 16px; }
