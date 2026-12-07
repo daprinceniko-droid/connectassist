@@ -12,7 +12,6 @@ const EventPage = lazy(() => import('./pages/EventPage'))
 const PostEvent = lazy(() => import('./pages/PostEvent'))
 const Rundown = lazy(() => import('./pages/Rundown'))
 const Contacts = lazy(() => import('./pages/Contacts'))
-const Search = lazy(() => import('./pages/Search'))
 const Shared = lazy(() => import('./pages/Shared'))
 const FloorPlan = lazy(() => import('./pages/FloorPlan'))
 
@@ -80,7 +79,6 @@ function Private() {
     <Routes>
       <Route path="/" element={<Dashboard />} />
       <Route path="/gallery" element={<Gallery />} />
-      <Route path="/search" element={<Search />} />
       <Route path="/events/new" element={<EventForm />} />
       <Route path="/events/:id" element={<EventPage />} />
       <Route path="/events/:id/edit" element={<EventForm />} />

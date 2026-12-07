@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../state/StoreProvider'
 import { useAuth } from '../state/AuthProvider'
@@ -99,6 +99,12 @@ export default function Dashboard() {
   const [sel, setSel] = useState(today)
   const [view, setView] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
   const next = nextUp(events)
+  const missingPlan = !!next && next.needsFloorPlan && !next.floorPlan && !next.floorPlans?.length
+  const eventYears = events.flatMap((event) => [Number(event.date.slice(0, 4)), ...(event.endDate ? [Number(event.endDate.slice(0, 4))] : [])])
+  const currentYear = new Date().getFullYear()
+  const firstYear = Math.min(currentYear - 10, view.y, ...eventYears)
+  const lastYear = Math.max(currentYear + 10, view.y, ...eventYears)
+  const calendarYears = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index)
   const byDay = useMemo(() => {
     const m = new Map<string, typeof events>()
     for (const e of events) {
@@ -109,16 +115,14 @@ export default function Dashboard() {
   }, [events])
   const dayEvents = [...(byDay.get(sel) ?? [])].sort(byDateAsc)
   const shift = (n: number) => setView((v) => { const d = new Date(v.y, v.m + n, 1); return { y: d.getFullYear(), m: d.getMonth() } })
-  const search = (e: FormEvent) => { e.preventDefault(); if (q.trim()) nav(`/search?q=${encodeURIComponent(q.trim())}`) }
   const todos = next?.todos ?? []
-  const missingPlan = !!next && next.needsFloorPlan && !next.floorPlan && !next.floorPlans?.length
   const openNext = () => next && nav(`/events/${next.id}`)
 
   return (
     <div className="page">
       <div className="dash-top">
         <h1>Hi {user?.name ?? 'Pawl'}!</h1>
-        <form onSubmit={search} role="search">
+        <div role="search">
           <div className="search-suggest">
             <input
               className="input pill-input"
@@ -149,7 +153,7 @@ export default function Dashboard() {
               </div>
             )}
           </div>
-        </form>
+        </div>
         <div className="who">
           <div className="theme-picker" ref={palettePickerRef}>
             <button className="btn sm theme-toggle" aria-label="Change color scheme" title="Change color scheme" aria-expanded={paletteOpen} disabled={!paletteReady} onClick={() => setPaletteOpen((open) => !open)}>
@@ -231,7 +235,14 @@ export default function Dashboard() {
 
         <section className="cal" aria-label="Calendar">
           <div className="cal-head">
-            <h3>{monthName(view.m)}{view.y !== new Date().getFullYear() ? ` ${view.y}` : ''}</h3>
+            <div className="cal-selects">
+              <select className="cal-select" aria-label="Calendar month" value={view.m} onChange={(e) => setView((current) => ({ ...current, m: Number(e.target.value) }))}>
+                {Array.from({ length: 12 }, (_, month) => <option key={month} value={month}>{monthName(month)}</option>)}
+              </select>
+              <select className="cal-select" aria-label="Calendar year" value={view.y} onChange={(e) => setView((current) => ({ ...current, y: Number(e.target.value) }))}>
+                {calendarYears.map((year) => <option key={year} value={year}>{year}</option>)}
+              </select>
+            </div>
             <div className="ctl">
               <button aria-label="Previous month" onClick={() => shift(-1)}>‹</button>
               <button aria-label="Next month" onClick={() => shift(1)}>›</button>
@@ -249,11 +260,14 @@ export default function Dashboard() {
           </div>
           <div className="cal-foot">
             <span>{fmtCal(sel)}</span>
-            {dayEvents.length > 0 && <span className="pill dark">{dayEvents.length} event{dayEvents.length > 1 ? 's' : ''}</span>}
+            <div className="cal-day-actions">
+              {dayEvents.length > 0 && <span className="pill dark">{dayEvents.length} event{dayEvents.length > 1 ? 's' : ''}</span>}
+              <Link className="cal-add" to={`/events/new?date=${sel}`} aria-label={`Create event on ${fmtCal(sel)} ${parseISO(sel).getFullYear()}`} title="Create event on this day">+</Link>
+            </div>
           </div>
           {dayEvents.length === 0 && <p className="empty-note">No events on this day.</p>}
-          {dayEvents.slice(0, 3).map((e) => (
-            <Link key={e.id} to={`/events/${e.id}`} className="cal-ev"><span className="dot" />{e.name}<small>{e.time}</small></Link>
+          {dayEvents.map((e) => (
+            <Link key={e.id} to={`/events/${e.id}`} className="cal-ev"><span className="dot" />{e.name}<small>{e.time}</small><span className="cal-ev-arrow" aria-hidden="true">↗</span></Link>
           ))}
         </section>
       </div>

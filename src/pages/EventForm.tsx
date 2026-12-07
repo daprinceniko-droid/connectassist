@@ -38,7 +38,7 @@ export default function EventForm() {
   const editing = id ? events.find((e) => e.id === id) : undefined
 
   const [name, setName] = useState(editing?.name ?? '')
-  const [date, setDate] = useState(editing?.date ?? '')
+  const [date, setDate] = useState(editing?.date ?? sp.get('date') ?? '')
   const [time, setTime] = useState(editing?.time ?? '')
   const [endDate, setEndDate] = useState(editing?.endDate ?? '')
   const [endTime, setEndTime] = useState(editing?.endTime ?? '')
