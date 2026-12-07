@@ -24,6 +24,10 @@ export default function EventPage() {
   const share = logged ? pct(e.actualGuests!, e.expectedGuests) : null
   const upcoming = isUpcoming(e)
   const chips = (list: typeof people) => list.length ? list.map((p) => <span key={p.id}>{p.name}</span>) : <span style={{ fontWeight: 400, color: 'var(--muted)' }}>None</span>
+  const removeFloorPlan = (index: number) => {
+    const remaining = floorPlans.filter((_, planIndex) => planIndex !== index)
+    void patchEvent(e.id, { floorPlan: remaining[0] ?? null, floorPlans: remaining, needsFloorPlan: true })
+  }
 
   return (
     <div className="page">
@@ -42,7 +46,7 @@ export default function EventPage() {
       <div className="event-grid">
         {upcoming ? (
           <section className="card dark" aria-label="To Do List">
-            <div className="card-head"><span className="eyebrow">To Do</span><span className="pill">{e.todos.filter((todo) => todo.done).length}/{e.todos.length} done</span></div>
+            <div className="card-head"><span className="eyebrow">To Do</span>{e.todos.length > 0 && <span className="pill">{e.todos.filter((todo) => todo.done).length}/{e.todos.length} done</span>}</div>
             {e.todos.length ? (
               <ul className="todo">
                 {e.todos.map((todo) => (
@@ -111,12 +115,19 @@ export default function EventPage() {
               {floorPlans.length ? floorPlans.map((plan, index) => (
                 <div key={floorPlanName(plan, index)} style={{ marginBottom: 18 }}>
                   <Link to={`/events/${e.id}/floorplan?back=event`} className="fp-box" style={{ display: 'block' }}><PlanSvg plan={plan} /></Link>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, gap: 10 }}>
+                  <div className="room-plan-actions" style={{ marginTop: 10 }}>
                     <b>{floorPlanName(plan, index)} · {plan.room} · {plan.basedOn ?? 'Custom layout'} · {statLabel(plan.items).split(' · ')[0]}</b>
-                    <Link className="link-arrow" to={`/events/${e.id}/floorplan?back=event`}>Open ↗</Link>
+                    <div className="room-plan-buttons">
+                      <Link className="link-arrow" to={`/events/${e.id}/floorplan?back=event`}>Open ↗</Link>
+                      <button type="button" className="icon-button" aria-label={`Delete floor plan for ${floorPlanName(plan, index)}`} title={`Delete ${floorPlanName(plan, index)}`} onClick={() => removeFloorPlan(index)}>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 6h18M8 6V4h8v2m-11 0 1 14h12l1-14M10 10v6m4-6v6" />
+                        </svg>
+                      </button>
+                    </div>
                   </div>
                 </div>
-              )) : <div className="fp-preview" aria-hidden style={{ display: 'grid', placeItems: 'center', color: 'var(--muted)', fontSize: 14, aspectRatio: 2.2 }}>No floor plan saved yet</div>}
+              )) : <Link to={`/events/${e.id}/floorplan?back=event`} className="fp-preview fp-preview-link" aria-label="Create a floor plan for this event" style={{ display: 'grid', placeItems: 'center', color: 'var(--muted)', fontSize: 14, aspectRatio: 2.2 }}>No floor plan saved yet</Link>}
               <Link className="link-arrow" to={`/events/${e.id}/floorplan?back=event`}>{floorPlans.length ? 'Manage rooms' : 'Create floor plan'} ↗</Link>
             </section>)}
           <section className="card" aria-label="Notes">

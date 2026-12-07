@@ -5,8 +5,8 @@ import { roomLayout, type RoomLayout } from './rooms'
 export const KIND_META: Record<PlanKind, { name: string; w: number; h: number; seats?: number; label?: string }> = {
   round: { name: 'Round table', w: 110, h: 110, seats: 8 },
   long: { name: 'Long table', w: 200, h: 70, seats: 0, label: 'Long table' },
-  sofa: { name: 'Sofa', w: 180, h: 60, seats: 3, label: 'Lounge' },
-  stage: { name: 'Stage', w: 450, h: 130, label: 'DJ / Stage' },
+  sofa: { name: 'Sofa', w: 180, h: 60, seats: 3, label: 'Sofa' },
+  stage: { name: 'Stage', w: 450, h: 130, label: 'Stage' },
   bar: { name: 'Bar', w: 300, h: 70, label: 'Bar' },
   plant: { name: 'Plant', w: 40, h: 40 },
   dj: { name: 'DJ booth', w: 150, h: 80, label: 'DJ' },
@@ -14,7 +14,7 @@ export const KIND_META: Record<PlanKind, { name: string; w: number; h: number; s
   seating: { name: 'Seating block', w: 250, h: 400 },
   custom: { name: 'Custom element', w: 200, h: 100, label: 'Custom' },
 }
-export const PALETTE: PlanKind[] = ['round', 'long', 'sofa', 'stage', 'bar', 'plant', 'dj', 'door']
+export const PALETTE: PlanKind[] = ['round', 'long', 'sofa', 'stage', 'bar', 'plant', 'dj']
 export const snap = (v: number) => Math.round(v / 10) * 10
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 

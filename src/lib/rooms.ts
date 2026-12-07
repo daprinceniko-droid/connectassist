@@ -77,6 +77,7 @@ export const ROOM_LAYOUTS: RoomLayout[] = [
       pillar('p1', 730, 450, 60), entrance(1500, 900, 'bottom', 750, 300),
     ],
   },
+  { name: 'Gym', w: 1000, h: 1000, fixed: [] },
 ]
-export const ROOM_NAMES = ROOM_LAYOUTS.map((r) => r.name)
+export const ROOM_NAMES = ROOM_LAYOUTS.map((r) => r.name).filter((name) => name !== 'Lobby')
 export const roomLayout = (name: string): RoomLayout => ROOM_LAYOUTS.find((r) => r.name === name) ?? ROOM_LAYOUTS[0]

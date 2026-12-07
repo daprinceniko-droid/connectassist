@@ -11,6 +11,18 @@ import { downloadFloorPlanPdf } from '../lib/pdf'
 import type { FloorPlan, PlanItem, PlanKind } from '../types'
 
 const INK = '#0a0a0a'
+const MAX_ITEMS_PER_KIND = 50
+
+function firstKindOverLimit(items: PlanItem[]) {
+  const counts = new Map<PlanKind, number>()
+  for (const item of items) {
+    const count = (counts.get(item.kind) ?? 0) + 1
+    counts.set(item.kind, count)
+    if (count > MAX_ITEMS_PER_KIND) return item.kind
+  }
+  return null
+}
+
 function PalIcon({ kind }: { kind: PlanKind }) {
   const s = { fill: '#fff', stroke: INK, strokeWidth: 1.6 }
   return (
@@ -45,12 +57,13 @@ export default function FloorPlanPage() {
   const [past, setPast] = useState<FloorPlan[]>([])
   const [future, setFuture] = useState<FloorPlan[]>([])
   const [sel, setSel] = useState<string | null>(null)
-  const [zoom, setZoom] = useState(1)
   const [saved, setSaved] = useState<'idle' | 'dirty' | 'saved'>('idle')
   const [modal, setModal] = useState<'preset' | 'custom' | null>(null)
   const dirty = useRef(false)
   const svgEl = useRef<SVGSVGElement>(null)
+  const fpScrollRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null)
+  const rotationDrag = useRef<{ id: string; lastAngle: number; moved: boolean } | null>(null)
   const room = roomLayout(plan.room)
 
   /** Writes the plan to the event. Only does something if there are changes, unless `force` is set (the Save button). */
@@ -106,7 +119,9 @@ export default function FloorPlanPage() {
     let number = 1
     const names = new Set(floorPlansRef.current.map((item, index) => floorPlanName(item, index)))
     while (names.has(`Room ${number}`)) number++
-    const newPlan = { room: planRef.current.room, name: `Room ${number}`, items: [] }
+    const usedRoomTypes = new Set(floorPlansRef.current.map((item) => item.room))
+    const room = ROOM_NAMES.find((name) => !usedRoomTypes.has(name)) ?? planRef.current.room
+    const newPlan = { room, name: `Room ${number}`, items: [] }
     const updated = [...floorPlansRef.current, newPlan]
     floorPlansRef.current = updated
     planIndexRef.current = updated.length - 1
@@ -129,13 +144,53 @@ export default function FloorPlanPage() {
   const selected = plan.items.find((i) => i.id === sel) ?? null
   const patchItem = (patch: Partial<PlanItem>) => selected && commit(edited(plan.items.map((i) => (i.id === selected.id ? { ...i, ...patch } : i))))
   const add = (kind: PlanKind, x?: number, y?: number, o: Partial<PlanItem> = {}) => {
+    if (plan.items.filter((item) => item.kind === kind).length >= MAX_ITEMS_PER_KIND) {
+      toast(`Maximum of ${MAX_ITEMS_PER_KIND} ${KIND_META[kind].name.toLowerCase()} items per room reached`)
+      return false
+    }
     const n = plan.items.length % 6
     const it = newItem(kind, snap(x ?? room.w / 2) + (x === undefined ? n * 20 : 0), snap(y ?? room.h / 2) + (y === undefined ? n * 20 : 0), o)
     commit(edited([...plan.items, clampItem(it, room)])); setSel(it.id)
+    return true
   }
-  const remove = () => { if (selected) { commit(edited(plan.items.filter((i) => i.id !== selected.id))); setSel(null) } }
-  const duplicate = () => { if (selected) { const c = { ...selected, id: uid(), x: selected.x + 40, y: selected.y + 40 }; commit(edited([...plan.items, clampItem(c, room)])); setSel(c.id) } }
-  const applyPreset = (name: string, items: PlanItem[]) => { commit({ ...plan, items: items.map((i) => ({ ...i, id: uid() })), basedOn: name }); setSel(null) }
+  const remove = () => {
+    if (!selected) return
+    const index = plan.items.findIndex((item) => item.id === selected.id)
+    const items = plan.items.filter((item) => item.id !== selected.id)
+    const next = items[Math.max(0, index - 1)] ?? null
+    const pageScroll = { left: window.scrollX, top: window.scrollY }
+    const canvasScroll = { left: fpScrollRef.current?.scrollLeft ?? 0, top: fpScrollRef.current?.scrollTop ?? 0 }
+    commit(edited(items))
+    setSel(next?.id ?? null)
+    requestAnimationFrame(() => {
+      if (next) {
+        const elements = svgEl.current?.querySelectorAll<SVGGElement>('[data-item-id]')
+        Array.from(elements ?? []).find((element) => element.dataset.itemId === next.id)?.focus({ preventScroll: true })
+      }
+      if (fpScrollRef.current) {
+        fpScrollRef.current.scrollLeft = canvasScroll.left
+        fpScrollRef.current.scrollTop = canvasScroll.top
+      }
+      window.scrollTo(pageScroll.left, pageScroll.top)
+    })
+  }
+  const duplicate = () => {
+    if (!selected) return
+    if (plan.items.filter((item) => item.kind === selected.kind).length >= MAX_ITEMS_PER_KIND) {
+      toast(`Maximum of ${MAX_ITEMS_PER_KIND} ${KIND_META[selected.kind].name.toLowerCase()} items per room reached`)
+      return
+    }
+    const c = { ...selected, id: uid(), x: selected.x + 40, y: selected.y + 40 }
+    commit(edited([...plan.items, clampItem(c, room)])); setSel(c.id)
+  }
+  const applyPreset = (name: string, items: PlanItem[]) => {
+    const exceededKind = firstKindOverLimit(items)
+    if (exceededKind) {
+      toast(`This preset exceeds the limit of ${MAX_ITEMS_PER_KIND} ${KIND_META[exceededKind].name.toLowerCase()} items per room`)
+      return
+    }
+    commit({ ...plan, items: items.map((i) => ({ ...i, id: uid() })), basedOn: name }); setSel(null)
+  }
   const changeRoom = (r: string) => commit({ ...plan, room: r, items: [], basedOn: undefined })
 
   const toSvg = (ev: { clientX: number; clientY: number }) => {
@@ -154,6 +209,31 @@ export default function FloorPlanPage() {
       updatePlan({ ...planRef.current, basedOn: undefined, items: planRef.current.items.map((i) => (i.id === it.id ? clampItem({ ...i, x: nx, y: ny }, room) : i)) })
     },
     up: () => { drag.current = null },
+    rotateDown: (ev, it) => {
+      ev.stopPropagation()
+      setSel(it.id)
+      const p = toSvg(ev)
+      rotationDrag.current = { id: it.id, lastAngle: Math.atan2(p.y - it.y, p.x - it.x) * 180 / Math.PI, moved: false }
+      ev.currentTarget.setPointerCapture(ev.pointerId)
+    },
+    rotateMove: (ev, it) => {
+      const rotation = rotationDrag.current
+      if (!rotation || rotation.id !== it.id) return
+      const p = toSvg(ev)
+      const angle = Math.atan2(p.y - it.y, p.x - it.x) * 180 / Math.PI
+      let delta = angle - rotation.lastAngle
+      if (delta > 180) delta -= 360
+      if (delta < -180) delta += 360
+      rotation.lastAngle = angle
+      const current = planRef.current.items.find((item) => item.id === it.id)
+      if (!current) return
+      const rot = Math.round(current.rot + delta)
+      if (rot === current.rot) return
+      if (!rotation.moved) { push(); rotation.moved = true }
+      dirty.current = true
+      updatePlan({ ...planRef.current, basedOn: undefined, items: planRef.current.items.map((item) => item.id === it.id ? { ...item, rot } : item) })
+    },
+    rotateUp: () => { rotationDrag.current = null },
     focus: (it) => setSel(it.id),
   }
   const onKey = (ev: KeyboardEvent) => {
@@ -214,25 +294,21 @@ export default function FloorPlanPage() {
 
         <section className="canvas-card" aria-label="Canvas">
           <div className="canvas-bar">
-            <select className="select" style={{ width: 'auto', borderRadius: 20, padding: '10px 40px 10px 18px', fontWeight: 500 }} aria-label="Floor plan room" value={planIndex} onChange={(ev) => switchPlan(Number(ev.target.value))}>
-              {floorPlans.map((item, index) => <option key={`${item.name}-${index}`} value={index}>{floorPlanName(item, index)}</option>)}</select>
+            <div className="room-selector-group">
+              <select className="select" style={{ width: 'auto', borderRadius: 20, padding: '10px 40px 10px 18px', fontWeight: 500 }} aria-label="Floor plan room" value={planIndex} onChange={(ev) => switchPlan(Number(ev.target.value))}>
+                {floorPlans.map((item, index) => <option key={`${item.name}-${index}`} value={index}>{floorPlanName(item, index)}</option>)}</select>
+              <button className="btn sm" onClick={addRoomPlan}>+ Add room</button>
+            </div>
             <select className="select" style={{ width: 'auto', borderRadius: 20, padding: '10px 40px 10px 18px', fontWeight: 500 }} aria-label="Room layout" value={plan.room} onChange={(ev) => changeRoom(ev.target.value)}>
               {[...new Set([...ROOM_NAMES, plan.room])].map((r) => <option key={r}>{r}</option>)}</select>
-            <button className="btn sm" onClick={addRoomPlan}>+ Add room</button>
             {floorPlans.length > 1 && <button className="btn sm" onClick={removeRoomPlan}>Remove room</button>}
-            <span className="pill" aria-live="polite">{statLabel(plan.items)}</span>
           </div>
-          <div className="fp-scroll" onDragOver={(ev) => ev.preventDefault()} onDrop={onDrop}>
-            <div style={{ width: `${zoom * 100}%` }}>
-              <PlanSvg plan={plan} selected={sel} handlers={handlers} svgRef={svgEl} onBackground={() => setSel(null)} />
-            </div>
+          <div ref={fpScrollRef} className="fp-scroll" onDragOver={(ev) => ev.preventDefault()} onDrop={onDrop}>
+            <PlanSvg plan={plan} selected={sel} handlers={handlers} svgRef={svgEl} onBackground={() => setSel(null)} />
           </div>
           <div className="canvas-foot">
             <span className="saved">Room outlines are approximate · {status}</span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <span className="zoom"><button aria-label="Undo" disabled={!past.length} onClick={undo}>↶</button><button aria-label="Redo" disabled={!future.length} onClick={redo}>↷</button></span>
-              <span className="zoom"><button aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}>−</button><b>{Math.round(zoom * 100)}%</b><button aria-label="Zoom in" disabled={zoom >= 2} onClick={() => setZoom((z) => Math.min(2, z + 0.25))}>+</button></span>
-            </div>
+            <span className="history-controls"><button aria-label="Undo" disabled={!past.length} onClick={undo}>↶</button><button aria-label="Redo" disabled={!future.length} onClick={redo}>↷</button></span>
           </div>
         </section>
 
@@ -278,7 +354,7 @@ export default function FloorPlanPage() {
           const ex = mine.find((p) => p.name.toLowerCase() === name.toLowerCase())
           await savePreset({ id: ex?.id ?? uid(), name, room: plan.room, items: plan.items, createdAt: ex?.createdAt ?? new Date().toISOString() })
           updatePlan({ ...plan, basedOn: name }); dirty.current = true; setSaved('dirty'); setModal(null); toast('Preset saved') }} />}
-      {modal === 'custom' && <CustomEl onClose={() => setModal(null)} onAdd={(label, w, h) => { add('custom', undefined, undefined, { label, w, h }); setModal(null); toast('Custom element added') }} />}
+      {modal === 'custom' && <CustomEl onClose={() => setModal(null)} onAdd={(label, w, h) => { if (add('custom', undefined, undefined, { label, w, h })) { setModal(null); toast('Custom element added') } }} />}
     </div>
   )
 }
@@ -296,7 +372,7 @@ function CustomEl({ onAdd, onClose }: { onAdd: (l: string, w: number, h: number)
   const [l, setL] = useState(''), [w, setW] = useState('2'), [h, setH] = useState('1')
   const ok = l.trim() && Number(w) > 0 && Number(h) > 0
   return (
-    <Modal title="Custom element" lead="Anything that isn’t in the palette: a photo wall, a buffet, a projector screen." onClose={onClose}>
+    <Modal className="custom-element-form" title="Custom element" lead="Anything that isn’t in the palette: a photo wall, a buffet, a projector screen." onClose={onClose}>
       <div className="field"><label htmlFor="cl">Name</label><input id="cl" className="input" value={l} onChange={(ev) => setL(ev.target.value)} placeholder="e.g. Photo wall" /></div>
       <div className="grid-2"><div className="field"><label htmlFor="cw">Width (m)</label><input id="cw" className="input" type="number" min={0.1} step={0.1} value={w} onChange={(ev) => setW(ev.target.value)} /></div>
         <div className="field"><label htmlFor="ch">Length (m)</label><input id="ch" className="input" type="number" min={0.1} step={0.1} value={h} onChange={(ev) => setH(ev.target.value)} /></div></div>

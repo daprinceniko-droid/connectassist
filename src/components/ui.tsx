@@ -5,7 +5,7 @@ export function Back({ to, label }: { to: string; label: string }) {
   return <Link to={to} className="btn back">← {label}</Link>
 }
 
-export function Modal({ title, lead, onClose, children }: { title: string; lead?: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, lead, onClose, className, children }: { title: string; lead?: string; onClose: () => void; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
@@ -16,7 +16,7 @@ export function Modal({ title, lead, onClose, children }: { title: string; lead?
   }, [onClose])
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+      <div className={`modal${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <h2>{title}</h2>
         {lead && <p className="lead">{lead}</p>}
         {children}

@@ -7,6 +7,9 @@ export interface PlanHandlers {
   down: (e: RPE<SVGGElement>, it: PlanItem) => void
   move: (e: RPE<SVGGElement>, it: PlanItem) => void
   up: (e: RPE<SVGGElement>, it: PlanItem) => void
+  rotateDown: (e: RPE<SVGCircleElement>, it: PlanItem) => void
+  rotateMove: (e: RPE<SVGCircleElement>, it: PlanItem) => void
+  rotateUp: () => void
   focus: (it: PlanItem) => void
 }
 const INK = '#0a0a0a'
@@ -43,7 +46,7 @@ function Shape({ it, sel, num }: { it: PlanItem; sel: boolean; num?: number }) {
   switch (it.kind) {
     case 'round':
       return (<>
-        {sel && <circle r={w / 2 + 16} fill="none" stroke={INK} strokeDasharray="5 4" strokeWidth={1.5} {...NS} />}
+        {sel && <circle r={w / 2 + 16} fill="none" stroke="var(--main-color)" strokeDasharray="5 4" strokeWidth={2.5} {...NS} />}
         <circle r={w / 2} fill={sel ? INK : '#fff'} stroke={INK} strokeWidth={2} {...NS} />
         <text textAnchor="middle" dominantBaseline="central" fontSize={Math.max(18, w * 0.24)} fill={sel ? '#fff' : INK} transform={`rotate(${-it.rot})`}>{num}</text>
       </>)
@@ -81,15 +84,28 @@ export default function PlanSvg({ plan, selected, handlers, svgRef, onBackground
       {room.fixed.filter((f) => f.kind === 'entrance').map((f) => <Entrance key={f.id} f={f} />)}
       {plan.items.map((it) => {
         const sel = selected === it.id
+        const handleY = -Math.max(it.h, 10) / 2 - 36
         return (
           <g key={it.id} transform={`translate(${it.x} ${it.y}) rotate(${it.rot})`} style={{ cursor: handlers ? 'grab' : undefined, outline: 'none' }}
+            data-item-id={it.id}
             {...(handlers ? {
               tabIndex: 0, role: 'button', 'aria-label': `${itemName(it, plan.items)}${sel ? ' (selected)' : ''}`, 'aria-pressed': sel,
               onPointerDown: (e: RPE<SVGGElement>) => handlers.down(e, it), onPointerMove: (e: RPE<SVGGElement>) => handlers.move(e, it),
               onPointerUp: (e: RPE<SVGGElement>) => handlers.up(e, it), onFocus: () => handlers.focus(it),
             } : { style: { pointerEvents: 'none' } })}>
             <Shape it={it} sel={sel} num={nums.get(it.id)} />
-            {sel && it.kind !== 'round' && <rect x={-it.w / 2 - 14} y={-Math.max(it.h, 10) / 2 - 14} width={it.w + 28} height={Math.max(it.h, 10) + 28} rx={16} fill="none" stroke={INK} strokeDasharray="5 4" strokeWidth={1.5} {...NS} />}
+            {sel && it.kind !== 'round' && <rect x={-it.w / 2 - 14} y={-Math.max(it.h, 10) / 2 - 14} width={it.w + 28} height={Math.max(it.h, 10) + 28} rx={16} fill="none" stroke="var(--main-color)" strokeDasharray="5 4" strokeWidth={2.5} {...NS} />}
+            {sel && handlers && <>
+              <line x1={0} y1={-Math.max(it.h, 10) / 2 - 14} x2={0} y2={handleY + 14} stroke="var(--main-color)" strokeWidth={1.5} {...NS} />
+              <g transform={`translate(0 ${handleY})`} style={{ cursor: 'grab' }}>
+                <circle r={14} fill="#fff" stroke="var(--main-color)" strokeWidth={2} {...NS}
+                  onPointerDown={(e) => { e.stopPropagation(); handlers.rotateDown(e, it) }}
+                  onPointerMove={(e) => { e.stopPropagation(); handlers.rotateMove(e, it) }}
+                  onPointerUp={(e) => { e.stopPropagation(); handlers.rotateUp() }}
+                  onPointerCancel={(e) => { e.stopPropagation(); handlers.rotateUp() }} />
+                <path d="M-5-2a7 7 0 1 1 8 6M3 4l0-4m0 4 4-2" fill="none" stroke="var(--main-color)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+              </g>
+            </>}
           </g>
         )
       })}
