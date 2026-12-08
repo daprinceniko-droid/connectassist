@@ -1,8 +1,17 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
-export function Back({ to, label }: { to: string; label: string }) {
-  return <Link to={to} className="btn back">← {label}</Link>
+export function Back({ to, label, state }: { to: string; label: string; state?: Record<string, unknown> }) {
+  if (label === 'Home') {
+    return (
+      <Link to={to} state={state} className="btn back home-icon" aria-label="Home" title="Home">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7" />
+        </svg>
+      </Link>
+    )
+  }
+  return <Link to={to} state={state} className="btn back">← {label}</Link>
 }
 
 export function Modal({ title, lead, onClose, className, children }: { title: string; lead?: string; onClose: () => void; className?: string; children: ReactNode }) {

@@ -1,13 +1,35 @@
 -- ConnectAssist schema. Safe to re-run: paste the whole file into Supabase → SQL Editor and click Run.
 create extension if not exists pgcrypto;
 
+create table if not exists teams (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists team_members (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  team_id uuid not null references teams(id) on delete restrict,
+  created_at timestamptz not null default now()
+);
+
+insert into teams (name) values ('The Hague'), ('Amsterdam')
+on conflict (name) do nothing;
+
+create or replace function current_team_id() returns uuid
+language sql stable security definer set search_path = public, pg_temp as $$
+  select team_id from public.team_members where user_id = auth.uid()
+$$;
+
 create table if not exists contacts (
   id uuid primary key default gen_random_uuid(),
+  team_id uuid not null default public.current_team_id() references teams(id),
   name text not null,
   category text not null,
   speciality text not null default '',
   email text not null default '',
   phone text not null default '',
+  website text not null default '',
   notes text not null default '',
   is_sample boolean not null default false,
   created_at timestamptz not null default now()
@@ -15,6 +37,7 @@ create table if not exists contacts (
 
 create table if not exists events (
   id uuid primary key default gen_random_uuid(),
+  team_id uuid not null default public.current_team_id() references teams(id),
   name text not null,
   date date not null,
   time text not null default '18:00',
@@ -51,34 +74,83 @@ alter table events add column if not exists booked_by text not null default '';
 alter table events add column if not exists series_id uuid;
 alter table events add column if not exists repeat_rule text;
 alter table events add column if not exists floor_plans jsonb not null default '[]';
+alter table contacts add column if not exists team_id uuid references teams(id);
+alter table events add column if not exists team_id uuid references teams(id);
 create index if not exists events_series_idx on events (series_id);
 create index if not exists events_date_idx on events (date desc);
 
 create table if not exists floor_plan_presets (
   id uuid primary key default gen_random_uuid(),
+  team_id uuid not null default public.current_team_id() references teams(id),
   name text not null,
   room text not null,
   items jsonb not null default '[]',
   created_at timestamptz not null default now()
 );
 
+create table if not exists contact_categories (
+  id uuid primary key default gen_random_uuid(),
+  team_id uuid not null default public.current_team_id() references teams(id) on delete cascade,
+  name text not null check (length(trim(name)) between 1 and 40),
+  created_at timestamptz not null default now()
+);
+
+alter table floor_plan_presets add column if not exists team_id uuid references teams(id);
+update contacts set team_id = (select id from teams where name = 'The Hague') where team_id is null;
+update events set team_id = (select id from teams where name = 'The Hague') where team_id is null;
+update floor_plan_presets set team_id = (select id from teams where name = 'The Hague') where team_id is null;
+alter table contacts alter column team_id set default public.current_team_id();
+alter table contacts alter column team_id set not null;
+alter table events alter column team_id set default public.current_team_id();
+alter table events alter column team_id set not null;
+alter table floor_plan_presets alter column team_id set default public.current_team_id();
+alter table floor_plan_presets alter column team_id set not null;
+create index if not exists contacts_team_idx on contacts (team_id);
+create index if not exists events_team_idx on events (team_id);
+create index if not exists floor_plan_presets_team_idx on floor_plan_presets (team_id);
+create unique index if not exists contact_categories_team_name_idx on contact_categories (team_id, lower(name));
+
 create table if not exists user_preferences (
   user_id uuid primary key references auth.users(id) on delete cascade,
   palette_id text not null default '0'
 );
 
--- Only the two signed-in users (Pawl + the Connector Intern) can touch data.
+-- Team data is visible only to authenticated members assigned to that Team.
+alter table teams enable row level security;
+alter table team_members enable row level security;
 alter table contacts enable row level security;
 alter table events enable row level security;
 alter table floor_plan_presets enable row level security;
+alter table contact_categories enable row level security;
 alter table user_preferences enable row level security;
 drop policy if exists "team full access" on contacts;
 drop policy if exists "team full access" on events;
 drop policy if exists "team full access" on floor_plan_presets;
+drop policy if exists "members read their team" on teams;
+drop policy if exists "users read own team assignment" on team_members;
+drop policy if exists "team members access" on contacts;
+drop policy if exists "team members access" on events;
+drop policy if exists "team members access" on floor_plan_presets;
+drop policy if exists "team members read contact categories" on contact_categories;
+drop policy if exists "team members add contact categories" on contact_categories;
 drop policy if exists "users manage own preferences" on user_preferences;
-create policy "team full access" on contacts for all to authenticated using (true) with check (true);
-create policy "team full access" on events for all to authenticated using (true) with check (true);
-create policy "team full access" on floor_plan_presets for all to authenticated using (true) with check (true);
+create policy "members read their team" on teams for select to authenticated
+  using (id = (select public.current_team_id()));
+create policy "users read own team assignment" on team_members for select to authenticated
+  using (user_id = auth.uid());
+create policy "team members access" on contacts for all to authenticated
+  using (team_id = (select public.current_team_id()))
+  with check (team_id = (select public.current_team_id()));
+create policy "team members access" on events for all to authenticated
+  using (team_id = (select public.current_team_id()))
+  with check (team_id = (select public.current_team_id()));
+create policy "team members access" on floor_plan_presets for all to authenticated
+  using (team_id = (select public.current_team_id()))
+  with check (team_id = (select public.current_team_id()));
+create policy "team members read contact categories" on contact_categories for select to authenticated
+  using (team_id = (select public.current_team_id()));
+create policy "team members add contact categories" on contact_categories for insert to authenticated
+  with check (team_id = (select public.current_team_id()));
 create policy "users manage own preferences" on user_preferences for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- GDPR: deleting a contact also removes it from every event that referenced it.

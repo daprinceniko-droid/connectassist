@@ -23,11 +23,11 @@ const eventToRow = (e: EventRec) => ({
 })
 const contactFromRow = (r: any): Contact => ({
   id: r.id, name: r.name, category: r.category as ContactCategory, speciality: r.speciality ?? '',
-  email: r.email ?? '', phone: r.phone ?? '', notes: r.notes ?? '', isSample: r.is_sample, createdAt: r.created_at,
+  email: r.email ?? '', phone: r.phone ?? '', website: r.website ?? '', notes: r.notes ?? '', isSample: r.is_sample, createdAt: r.created_at,
 })
 const contactToRow = (c: Contact) => ({
   id: c.id, name: c.name, category: c.category, speciality: c.speciality, email: c.email,
-  phone: c.phone, notes: c.notes, is_sample: c.isSample,
+  phone: c.phone, website: c.website, notes: c.notes, is_sample: c.isSample,
 })
 const presetFromRow = (r: any): Preset => ({ id: r.id, name: r.name, room: r.room, items: r.items ?? [], createdAt: r.created_at })
 const check = ({ error }: { error: { message: string } | null }) => { if (error) throw new Error(error.message) }
@@ -35,15 +35,22 @@ const check = ({ error }: { error: { message: string } | null }) => { if (error)
 export const supabaseDb: Db = {
   mode: 'supabase',
   async loadAll() {
-    const [ev, co, pr] = await Promise.all([
+    const [ev, co, pr, categories] = await Promise.all([
       supabase.from('events').select('*').order('date', { ascending: false }),
       supabase.from('contacts').select('*').order('name'),
       supabase.from('floor_plan_presets').select('*').order('name'),
+      supabase.from('contact_categories').select('name').order('name'),
     ])
-    check(ev); check(co)
+    check(ev); check(co); check(categories)
     // presets table is new: if it hasn't been created yet, keep the rest of the app working
-    return { events: (ev.data ?? []).map(eventFromRow), contacts: (co.data ?? []).map(contactFromRow), presets: pr.error ? [] : (pr.data ?? []).map(presetFromRow) }
+    return {
+      events: (ev.data ?? []).map(eventFromRow),
+      contacts: (co.data ?? []).map(contactFromRow),
+      presets: pr.error ? [] : (pr.data ?? []).map(presetFromRow),
+      contactCategories: (categories.data ?? []).map((category) => category.name),
+    }
   },
+  async saveContactCategory(name) { check(await supabase.from('contact_categories').insert({ name })) },
   async saveEvent(e) { check(await supabase.from('events').upsert(eventToRow(e))) },
   async deleteEvent(id) { check(await supabase.from('events').delete().eq('id', id)) },
   async saveEvents(list) { if (list.length) check(await supabase.from('events').upsert(list.map(eventToRow))) },

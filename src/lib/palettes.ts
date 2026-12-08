@@ -14,7 +14,7 @@ export const PALETTES = [
   { id: '10', name: 'Palette 10', colors: ['#ffcfd6', '#fff', '#377002'], foreground: '#0a0a0a' },
   { id: '11', name: 'Palette 11', colors: ['#0a350f', '#e8eb80', '#fff'], foreground: '#fff' },
   { id: '12', name: 'Palette 12', colors: ['#fb4040', '#98b9e2', '#fff'], foreground: '#0a0a0a' },
-  { id: '13', name: 'Pawl Palette', colors: ['#ff51bc', '#fff', '#680c57'], foreground: '#680c57' },
+  { id: '13', name: 'Pawl Palette', colors: ['#ff51bc', '#fff', '#680c57'], foreground: '#4b083f' },
 ] as const
 
 export type PaletteId = (typeof PALETTES)[number]['id']
@@ -34,8 +34,8 @@ function getTextColors(background: string) {
   const luminance = (red * 299 + green * 587 + blue * 114) / 1000
 
   return luminance < 145
-    ? { foreground: '#fff', muted: '#d6d6d6', muted2: '#ededed' }
-    : { foreground: '#0a0a0a', muted: '#666', muted2: '#454545' }
+    ? { foreground: '#fff', muted: '#ededed', muted2: '#fff' }
+    : { foreground: '#0a0a0a', muted: '#444', muted2: '#333' }
 }
 
 export function applyPalette(id: string | null): PaletteId {
@@ -48,12 +48,12 @@ export function applyPalette(id: string | null): PaletteId {
   root.style.setProperty('--page-background', palette.colors[2])
   root.style.setProperty('--main-foreground', palette.foreground)
   if (paletteId === '0') {
-    root.style.setProperty('--muted', '#8a8a8a')
-    root.style.setProperty('--muted-2', '#969696')
-    root.style.setProperty('--card-muted', '#8a8a8a')
-    root.style.setProperty('--card-muted-2', '#969696')
-    root.style.setProperty('--page-muted', '#8a8a8a')
-    root.style.setProperty('--page-muted-2', '#969696')
+    root.style.setProperty('--muted', '#444')
+    root.style.setProperty('--muted-2', '#333')
+    root.style.setProperty('--card-muted', '#444')
+    root.style.setProperty('--card-muted-2', '#333')
+    root.style.setProperty('--page-muted', '#444')
+    root.style.setProperty('--page-muted-2', '#333')
     root.style.setProperty('--page-foreground', '#0a0a0a')
     root.style.setProperty('--card-foreground', '#0a0a0a')
   } else {

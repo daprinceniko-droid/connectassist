@@ -5,12 +5,12 @@ import { useAuth } from '../state/AuthProvider'
 import { useToast } from '../state/ToastProvider'
 import { loadPalettePreference, savePalettePreference } from '../data/palettePreferences'
 import { applyPalette, getPaletteId, PALETTES, PALETTE_STORAGE_KEY, type PaletteId } from '../lib/palettes'
-import { addDays, fmtCal, monthGrid, monthName, parseISO, todayISO, weekdayLetters } from '../lib/dates'
+import { addDays, fmtCal, fmtFull, monthGrid, monthName, parseISO, todayISO, weekdayLetters } from '../lib/dates'
 import { byDateAsc, lastDay, nextUp, whenShort } from '../lib/select'
 
 export default function Dashboard() {
   const { events, contacts, patchEvent, hasSample, removeSample, loadSample } = useStore()
-  const { user, demo, signOut } = useAuth()
+  const { user, teamName, demo, signOut } = useAuth()
   const userId = user?.id
   const toast = useToast()
   const nav = useNavigate()
@@ -18,12 +18,27 @@ export default function Dashboard() {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const palettePickerRef = useRef<HTMLDivElement>(null)
-  const [palette, setPalette] = useState<PaletteId>(() => getPaletteId(window.localStorage.getItem(PALETTE_STORAGE_KEY)))
+  const [palette, setPalette] = useState<PaletteId>(() => getPaletteId(demo ? window.localStorage.getItem(PALETTE_STORAGE_KEY) : null))
+  const [savedPalette, setSavedPalette] = useState(palette)
   const [paletteReady, setPaletteReady] = useState(false)
+  const paletteRef = useRef(palette); paletteRef.current = palette
+  const savedPaletteRef = useRef(savedPalette); savedPaletteRef.current = savedPalette
+  const persistPaletteRef = useRef<(selected: PaletteId) => Promise<void>>(async () => {})
+  const paletteSavePromise = useRef<Promise<void> | null>(null)
+  const savePaletteRef = useRef<() => Promise<void>>(async () => {})
+  const active = useRef(true)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
   useEffect(() => {
     applyPalette(palette)
-    window.localStorage.setItem(PALETTE_STORAGE_KEY, palette)
   }, [palette])
+  persistPaletteRef.current = async (selected) => {
+    if (demo) window.localStorage.setItem(PALETTE_STORAGE_KEY, selected)
+    else if (userId) await savePalettePreference(userId, selected)
+    else throw new Error('No account is available to save this color scheme.')
+  }
   useEffect(() => {
     let active = true
     if (!userId) {
@@ -36,10 +51,11 @@ export default function Dashboard() {
       try {
         const saved = await loadPalettePreference(userId)
         if (!active) return
-        const selected = saved
-          ? getPaletteId(saved)
-          : getPaletteId(window.localStorage.getItem(PALETTE_STORAGE_KEY))
+        const selected = getPaletteId(saved)
         setPalette(selected)
+        setSavedPalette(selected)
+        paletteRef.current = selected
+        savedPaletteRef.current = selected
         if (!saved) {
           try {
             await savePalettePreference(userId, selected)
@@ -61,12 +77,36 @@ export default function Dashboard() {
 
   const choosePalette = (selected: PaletteId) => {
     setPalette(selected)
-    if (userId) {
-      void savePalettePreference(userId, selected).catch((error: unknown) => {
-        toast(`Couldn’t save your color palette: ${(error as Error).message}`, 'error')
-      })
+    paletteRef.current = selected
+  }
+  const savePalette = async () => {
+    if (paletteSavePromise.current) return paletteSavePromise.current
+    const pending = (async () => {
+      while (paletteRef.current !== savedPaletteRef.current) {
+        const selected = paletteRef.current
+        try {
+          await persistPaletteRef.current(selected)
+          savedPaletteRef.current = selected
+          if (active.current) setSavedPalette(selected)
+          toast('Updates saved')
+        } catch (error) {
+          toast(`Couldn’t save your color palette: ${(error as Error).message}`, 'error')
+          if (paletteRef.current === selected) return
+        }
+      }
+    })()
+    paletteSavePromise.current = pending
+    try {
+      await pending
+    } finally {
+      if (paletteSavePromise.current === pending) paletteSavePromise.current = null
     }
   }
+  savePaletteRef.current = savePalette
+  useEffect(() => () => {
+    const selected = paletteRef.current
+    if (selected !== savedPaletteRef.current) void savePaletteRef.current()
+  }, [toast])
   useEffect(() => {
     if (!paletteOpen) return
     const closeOnOutsideClick = (event: PointerEvent) => {
@@ -84,17 +124,25 @@ export default function Dashboard() {
   }, [paletteOpen])
   const suggestionQuery = q.trim().toLowerCase()
   const suggestions = useMemo(() => {
-    if (!suggestionQuery) return []
+    if (!suggestionQuery) return { events: [], vendors: [] }
     const eventSuggestions = events
       .filter((event) => [event.name, event.type, event.room, event.notes].some((value) => value.toLowerCase().includes(suggestionQuery)))
       .slice(0, 4)
-      .map((event) => ({ id: `event-${event.id}`, label: event.name, detail: `${event.type} · ${event.room}`, to: `/events/${event.id}` }))
-    const contactSuggestions = contacts
+      .map((event) => ({ id: `event-${event.id}`, label: event.name, detail: fmtFull(event.date), to: `/events/${event.id}` }))
+    const vendorSuggestions = contacts
       .filter((contact) => `${contact.name} ${contact.speciality} ${contact.category}`.toLowerCase().includes(suggestionQuery))
       .slice(0, 4)
       .map((contact) => ({ id: `contact-${contact.id}`, label: contact.name, detail: contact.speciality || contact.category, to: `/contacts?c=${contact.id}` }))
-    return [...eventSuggestions, ...contactSuggestions].slice(0, 6)
+    const limited = [...eventSuggestions, ...vendorSuggestions].slice(0, 6)
+    return {
+      events: limited.filter((suggestion) => suggestion.id.startsWith('event-')),
+      vendors: limited.filter((suggestion) => suggestion.id.startsWith('contact-')),
+    }
   }, [contacts, events, suggestionQuery])
+  const suggestionGroups = [
+    { label: 'Events', items: suggestions.events },
+    { label: 'Vendors', items: suggestions.vendors },
+  ].filter((group) => group.items.length > 0)
   const today = todayISO()
   const [sel, setSel] = useState(today)
   const [view, setView] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
@@ -121,14 +169,17 @@ export default function Dashboard() {
   return (
     <div className="page">
       <div className="dash-top">
-        <h1>Hi {user?.name ?? 'Pawl'}!</h1>
+        <div className="dash-greeting">
+          <h1>Hi {user?.name ?? 'Pawl'}!</h1>
+          {teamName && <p className="dash-team">{teamName} Team</p>}
+        </div>
         <div role="search">
           <div className="search-suggest">
             <input
               className="input pill-input"
               aria-label="Search events, DJs, vendors"
               aria-autocomplete="list"
-              aria-expanded={suggestionsOpen && suggestions.length > 0}
+              aria-expanded={suggestionsOpen && suggestionQuery.length > 0}
               role="combobox"
               placeholder="Search events, DJs, vendors…"
               value={q}
@@ -136,20 +187,27 @@ export default function Dashboard() {
               onFocus={() => setSuggestionsOpen(true)}
               onBlur={() => setTimeout(() => setSuggestionsOpen(false), 150)}
             />
-            {suggestionsOpen && suggestions.length > 0 && (
+            {suggestionsOpen && suggestionQuery && (
               <div className="search-suggestions" role="listbox">
-                {suggestions.map((suggestion) => (
-                  <button
-                    type="button"
-                    role="option"
-                    key={suggestion.id}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => nav(suggestion.to)}
-                  >
-                    <span>{suggestion.label}</span>
-                    <small>{suggestion.detail}</small>
-                  </button>
-                ))}
+                {suggestionGroups.length === 0
+                  ? <div className="search-empty" role="status">Nothing found</div>
+                  : suggestionGroups.map((group) => (
+                    <div key={group.label} role="group" aria-label={group.label}>
+                      <div className="search-suggestion-heading">{group.label}</div>
+                      {group.items.map((suggestion) => (
+                        <button
+                          type="button"
+                          role="option"
+                          key={suggestion.id}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => nav(suggestion.to)}
+                        >
+                          <span>{suggestion.label}</span>
+                          <small>{suggestion.detail}</small>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
               </div>
             )}
           </div>
@@ -182,6 +240,7 @@ export default function Dashboard() {
                     </button>
                   ))}
                 </div>
+                <button className="btn primary sm" disabled={!paletteReady || palette === savedPalette} onClick={() => void savePalette()}>Save</button>
               </div>
             )}
           </div>
@@ -206,7 +265,7 @@ export default function Dashboard() {
                     <Link className="btn white sm" to={`/events/${next.id}/floorplan?back=home`} onClick={(ev) => ev.stopPropagation()}>Add floor plan</Link>
                   </li>
                 )}
-                {todos.length === 0 && !missingPlan && <li style={{ color: 'var(--main-foreground)', opacity: .72 }}>Nothing to do.</li>}
+                {todos.length === 0 && !missingPlan && <li style={{ color: 'var(--main-foreground)' }}>Nothing to do.</li>}
                 {todos.map((t) => (
                   <li key={t.id}>
                     <button aria-pressed={t.done} className={t.done ? 'done' : ''} onClick={(ev) => { ev.stopPropagation(); patchEvent(next.id, { todos: next.todos.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)) }) }}>

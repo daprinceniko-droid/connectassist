@@ -7,7 +7,7 @@ import { starterPlan } from '../lib/plan'
 export function buildSample(): { events: EventRec[]; contacts: Contact[] } {
   const now = new Date().toISOString()
   const mk = (name: string, category: Contact['category'], speciality: string, email: string, phone: string, notes: string): Contact =>
-    ({ id: uid(), name, category, speciality, email, phone, notes, isSample: true, createdAt: now })
+    ({ id: uid(), name, category, speciality, email, phone, website: '', notes, isSample: true, createdAt: now })
   const marlo = mk('Marlo Visser', 'DJ', 'House & disco', 'marlo@example.com', '+31 6 12 34 56 78', 'Prefers two weeks’ notice. Brings own controller.')
   const sofia = mk('Sofia Ramos', 'DJ', 'Latin & afrobeats', 'sofia@example.com', '+31 6 98 76 54 32', '')
   const luna = mk('Luna Catering', 'Food', 'Finger food & buffets', 'hello@luna.example.com', '+31 70 123 45 67', '')

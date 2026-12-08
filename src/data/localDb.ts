@@ -2,13 +2,13 @@ import { normalizeType, type Contact, type EventRec, type Preset, type SharedEve
 import type { Db } from './db'
 
 const KEY = 'connectassist.v1'
-interface Blob { events: EventRec[]; contacts: Contact[]; presets: Preset[] }
+interface Blob { events: EventRec[]; contacts: Contact[]; presets: Preset[]; contactCategories: string[] }
 const read = (): Blob => {
   try {
     const b = JSON.parse(localStorage.getItem(KEY) || '') as Blob
     const events = b.events.map((e) => ({ ...e, type: normalizeType(e.type), endDate: e.endDate ?? null, endTime: e.endTime ?? null, foodBeverage: e.foodBeverage ?? '', bookedBy: e.bookedBy ?? '', seriesId: e.seriesId ?? null, repeat: e.repeat ?? null, floorPlans: e.floorPlans?.length ? e.floorPlans : e.floorPlan ? [e.floorPlan] : [], todos: (e.todos ?? []).filter((t) => t.text !== 'Floor plan') }))
-    return { ...b, events, presets: b.presets ?? [] }
-  } catch { return { events: [], contacts: [], presets: [] } }
+    return { ...b, events, presets: b.presets ?? [], contactCategories: b.contactCategories ?? [] }
+  } catch { return { events: [], contacts: [], presets: [], contactCategories: [] } }
 }
 const write = (b: Blob) => localStorage.setItem(KEY, JSON.stringify(b))
 const upsert = <T extends { id: string }>(list: T[], item: T) => {
@@ -20,6 +20,10 @@ const upsert = <T extends { id: string }>(list: T[], item: T) => {
 export const localDb: Db = {
   mode: 'local',
   async loadAll() { return read() },
+  async saveContactCategory(name) {
+    const b = read()
+    write({ ...b, contactCategories: [...b.contactCategories, name] })
+  },
   async saveEvent(e) { const b = read(); write({ ...b, events: upsert(b.events, e) }) },
   async saveEvents(list) { const b = read(); write({ ...b, events: list.reduce((acc, e) => upsert(acc, e), b.events) }) },
   async deleteEvents(ids) { const b = read(); const gone = new Set(ids); write({ ...b, events: b.events.filter((e) => !gone.has(e.id)) }) },

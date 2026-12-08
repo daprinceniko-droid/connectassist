@@ -69,11 +69,34 @@ function CursorSparkles() {
 }
 
 function Private() {
-  const { user, loading } = useAuth()
+  const { user, loading, teamStatus, teamError, signOut } = useAuth()
   const { loading: dataLoading } = useStore()
   const loc = useLocation()
   if (loading) return <Splash />
   if (!user) return <Navigate to="/login" state={{ from: loc.pathname + loc.search }} replace />
+  if (teamStatus === 'loading') return <Splash text="Checking your Team…" />
+  if (teamStatus === 'unassigned') {
+    return (
+      <div className="center">
+        <div className="login">
+          <h1>Team assignment required</h1>
+          <p className="subtitle">Your account is not assigned to a Team. Ask an administrator to assign it before using ConnectAssist.</p>
+          <button className="btn primary" onClick={() => { void signOut() }}>Sign out</button>
+        </div>
+      </div>
+    )
+  }
+  if (teamStatus === 'error') {
+    return (
+      <div className="center">
+        <div className="login">
+          <h1>Couldn’t check your Team</h1>
+          <p className="error-text" role="alert">{teamError}</p>
+          <button className="btn primary" onClick={() => { void signOut() }}>Sign out</button>
+        </div>
+      </div>
+    )
+  }
   if (dataLoading) return <Splash text="Loading your events…" />
   return (
     <Routes>
@@ -101,7 +124,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
           <Route path="/s/:token" element={<Shared />} />
-          <Route path="/*" element={<StoreProvider><Private /></StoreProvider>} />
+          <Route path="/*" element={<StoreProvider key={user?.id ?? 'signed-out'}><Private /></StoreProvider>} />
         </Routes>
       </Suspense>
     </>

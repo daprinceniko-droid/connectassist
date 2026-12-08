@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useStore } from '../state/StoreProvider'
 import { useToast } from '../state/ToastProvider'
@@ -54,7 +54,7 @@ export default function Rundown() {
 }
 
 function RundownEditor({ e }: { e: EventRec }) {
-  const { contacts, patchEvent } = useStore()
+  const { contacts, patchEventWithStatus } = useStore()
   const toast = useToast()
   const floorPlans = floorPlansOf(e)
   const [modal, setModal] = useState<'add' | ScheduleItem | null>(null)
@@ -65,18 +65,33 @@ function RundownEditor({ e }: { e: EventRec }) {
   // A new item starts at the time of the item you added last (or the last one on the timeline), so you can work down the list.
   const [lastTime, setLastTime] = useState<string | null>(() => (e.schedule.length ? e.schedule[e.schedule.length - 1].time : null))
   const [notes, setNotes] = useState(e.notes)
+  const saving = useRef(false)
+  const notesRef = useRef<HTMLTextAreaElement>(null)
+  const fbRef = useRef<HTMLTextAreaElement>(null)
   const dirty = JSON.stringify(schedule) !== JSON.stringify(e.schedule) || fb !== e.foodBeverage || notes !== e.notes
 
-  const live = useRef({ dirty, schedule, fb, notes, id: e.id, patchEvent, toast })
-  live.current = { dirty, schedule, fb, notes, id: e.id, patchEvent, toast }
-  const saveNow = (quiet = false) => {
+  const live = useRef({ dirty, schedule, fb, notes, id: e.id, patchEventWithStatus })
+  live.current = { dirty, schedule, fb, notes, id: e.id, patchEventWithStatus }
+  useLayoutEffect(() => {
+    for (const textarea of [notesRef.current, fbRef.current]) {
+      if (!textarea) continue
+      textarea.style.height = 'auto'
+      textarea.style.height = `${textarea.scrollHeight}px`
+    }
+  }, [notes, fb])
+  const saveNow = async () => {
     const c = live.current
-    if (!c.dirty) { if (!quiet) c.toast('Rundown saved'); return }
-    c.patchEvent(c.id, { schedule: sortSchedule(c.schedule), foodBeverage: c.fb, notes: c.notes })
-    c.toast('Rundown saved')
+    if (!c.dirty) return true
+    if (saving.current) return false
+    saving.current = true
+    try {
+      return await c.patchEventWithStatus(c.id, { schedule: sortSchedule(c.schedule), foodBeverage: c.fb, notes: c.notes })
+    } finally {
+      saving.current = false
+    }
   }
   // Safety net: leaving the page with unsaved changes saves them instead of losing them.
-  useEffect(() => () => { if (live.current.dirty) saveNow(true) /* eslint-disable-next-line */ }, [])
+  useEffect(() => () => { if (live.current.dirty) void saveNow() /* eslint-disable-next-line */ }, [])
   useEffect(() => {
     if (!dirty) return
     const warn = (ev: BeforeUnloadEvent) => { ev.preventDefault() }
@@ -93,67 +108,71 @@ function RundownEditor({ e }: { e: EventRec }) {
     setModal(null)
   }
   const exportPdf = async () => {
-    if (dirty) saveNow(true)
+    if (dirty) await saveNow()
     await downloadRundownPdf(toShared({ ...e, schedule: sortSchedule(schedule), foodBeverage: fb, notes }, contacts))
     toast('PDF exported')
   }
 
   return (
     <div className="page">
-      <div className="topbar"><Back to="/" label="Home" /><Link className="btn back" to={`/events/${e.id}`}>Event page</Link></div>
+      <div className="topbar"><Back to="/" label="Home" /><Link className="btn back" to={`/events/${e.id}`} state={{ skipEventBack: true }}>Event page</Link></div>
       <div className="head" style={{ marginTop: 6 }}>
         <div><h1 className="title" style={{ marginBottom: 8 }}>Rundown - BEO</h1><p className="subtitle">{e.name} · {whenShort(e)} · {e.room}</p></div>
         <div className="actions">
           <span className={`pill ${dirty ? 'dark' : ''}`} style={{ alignSelf: 'center' }} aria-live="polite">{dirty ? 'Unsaved changes' : '✓ All changes saved'}</span>
-          <button className="btn primary" disabled={!dirty} onClick={() => saveNow()}>{dirty ? 'Save rundown' : '✓ Saved'}</button>
+          <button className="btn primary" disabled={!dirty} onClick={() => void saveNow()}>Save</button>
           <button className="btn" onClick={exportPdf}>Export PDF</button>
         </div>
       </div>
 
       <div className="rundown-grid">
-        <section className="card" aria-label="Event timeline">
-          <div className="card-head"><span className="eyebrow">Event timeline</span></div>
-          <div className="rows">
-            {schedule.map((s) => (
-              <button key={s.id} className={`row ${s.highlight ? 'hl' : ''}`} onClick={() => setModal(s)} aria-label={`Edit ${s.title} at ${s.time}`}>
-                <b>{s.time}</b><span>{s.title}</span><span className="o">{s.owner}</span></button>))}
-            {schedule.length === 0 && <p className="empty-note" style={{ padding: '4px 4px 8px' }}>Nothing here yet. Add the first item, or start a new event from a past one to copy its timeline.</p>}
-            <button className="dashed" onClick={() => setModal('add')}>+ Add item</button>
-          </div>
-        </section>
-
-        <div className="stack">
-          {(e.needsFloorPlan || floorPlans.length > 0) && (
-            <section className="card" aria-label="Floor plan">
-              <div className="card-head"><span className="eyebrow">Floor plans</span>{floorPlans.length ? <span className="pill">{floorPlans.length} room{floorPlans.length === 1 ? '' : 's'}</span> : <span className="pill dark">To add</span>}</div>
-              {floorPlans.length ? floorPlans.map((plan, index) => (
-                <div key={floorPlanName(plan, index)} style={{ marginBottom: 18 }}>
-                  <Link to={FLOOR_PLAN(e.id)} className="fp-box" style={{ display: 'block' }}><PlanSvg plan={plan} /></Link>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, gap: 10 }}><b>{floorPlanName(plan, index)} · {plan.room} · {plan.basedOn ?? 'Custom layout'} · {statLabel(plan.items).split(' · ')[0]}</b><Link className="link-arrow" to={FLOOR_PLAN(e.id)}>Edit ↗</Link></div>
-                </div>
-              )) : (<>
-                <Link to={FLOOR_PLAN(e.id)} className="drop"><span className="plus">+</span><b>Add floor plan</b><span>Pick a preset or build one</span></Link>
-                <button className="btn sm" style={{ marginTop: 14 }} onClick={() => patchEvent(e.id, { needsFloorPlan: false })}>This event doesn’t need one</button>
-              </>)}
-            </section>)}
-          <section className="card" aria-label="Key details">
-            <div className="card-head"><span className="eyebrow">Key details</span><span className="pill">✓ Auto-filled</span></div>
-            <div className="kv"><span>Guests expected</span><span>{e.expectedGuests ?? 'To be confirmed'}</span></div>
-            <div className="kv"><span>DJ</span><span>{djs.join(', ') || 'To be confirmed'}</span></div>
-            <div className="kv"><span>Vendors</span><span>{vendors.join(', ') || 'None'}</span></div>
-            <div className="kv"><span>Room</span><span>{e.room}</span></div>
+        <div className="rundown-main">
+          <section className="card" aria-label="Event timeline">
+            <div className="card-head"><span className="eyebrow">Event timeline</span></div>
+            <div className="rows">
+              {schedule.map((s) => (
+                <button key={s.id} className={`row ${s.highlight ? 'hl' : ''}`} onClick={() => setModal(s)} aria-label={`Edit ${s.title} at ${s.time}`}>
+                  <b>{s.time}</b><span>{s.title}</span><span className="o">{s.owner}</span></button>))}
+              {schedule.length === 0 && <p className="empty-note" style={{ padding: '4px 4px 8px' }}>Nothing here yet. Add the first item, or start a new event from a past one to copy its timeline.</p>}
+              <button className="dashed" onClick={() => setModal('add')}>+ Add item</button>
+            </div>
+          </section>
+          <section className="card" aria-label="Event notes">
+            <div className="card-head"><span className="eyebrow">Event notes</span></div>
+            <textarea ref={notesRef} className="notes-area auto-grow-textarea" rows={1} maxLength={2000} aria-label="Event notes" placeholder="Anything important to remember for this event…" value={notes} onChange={(ev) => setNotes(ev.target.value)} />
           </section>
         </div>
+
+        <div className="rundown-side">
+          <div className="stack">
+            {(e.needsFloorPlan || floorPlans.length > 0) && (
+              <section className="card" aria-label="Floor plan">
+                <div className="card-head"><span className="eyebrow">Floor plans</span>{floorPlans.length ? <span className="pill">{floorPlans.length} room{floorPlans.length === 1 ? '' : 's'}</span> : <span className="pill dark">To add</span>}</div>
+                {floorPlans.length ? floorPlans.map((plan, index) => (
+                  <div key={floorPlanName(plan, index)} style={{ marginBottom: 18 }}>
+                    <Link to={FLOOR_PLAN(e.id)} className="fp-box" style={{ display: 'block' }}><PlanSvg plan={plan} /></Link>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, gap: 10 }}><b>{floorPlanName(plan, index)} · {plan.room} · {plan.basedOn ?? 'Custom layout'} · {statLabel(plan.items).split(' · ')[0]}</b><Link className="link-arrow" to={FLOOR_PLAN(e.id)}>Edit ↗</Link></div>
+                  </div>
+                )) : (<>
+                  <Link to={FLOOR_PLAN(e.id)} className="drop"><span className="plus">+</span><b>Add floor plan</b><span>Pick a preset or build one</span></Link>
+                  <button className="btn sm" style={{ marginTop: 14 }} onClick={() => void patchEventWithStatus(e.id, { needsFloorPlan: false })}>This event doesn’t need one</button>
+                </>)}
+              </section>)}
+            <section className="card" aria-label="Key details">
+              <div className="card-head"><span className="eyebrow">Key details</span><span className="pill">✓ Auto-filled</span></div>
+              <div className="kv"><span>Guests expected</span><span>{e.expectedGuests ?? 'To be confirmed'}</span></div>
+              <div className="kv"><span>DJ</span><span>{djs.join(', ') || 'To be confirmed'}</span></div>
+              <div className="kv"><span>Vendors</span><span>{vendors.join(', ') || 'None'}</span></div>
+              <div className="kv"><span>Room</span><span>{e.room}</span></div>
+            </section>
+          </div>
 
         <div className="stack">
           <section className="card" aria-label="Event Food, Beverage & Extras">
             <div className="card-head"><span className="eyebrow">Event Food, Beverage &amp; Extras</span></div>
-            <textarea className="notes-area" rows={6} aria-label="Event Food, Beverage & Extras" placeholder="e.g. Finger food at 18:30, two drink tickets per guest, extra: photo wall…" value={fb} onChange={(ev) => setFb(ev.target.value)} />
+            <textarea ref={fbRef} className="notes-area auto-grow-textarea" rows={1} maxLength={2000} aria-label="Event Food, Beverage & Extras" placeholder="e.g. Finger food at 18:30, two drink tickets per guest, extra: photo wall…" value={fb} onChange={(ev) => setFb(ev.target.value)} />
           </section>
-          <section className="card" aria-label="Event notes">
-            <div className="card-head"><span className="eyebrow">Event notes</span></div>
-            <textarea className="notes-area" rows={6} aria-label="Event notes" placeholder="Anything worth remembering for next time…" value={notes} onChange={(ev) => setNotes(ev.target.value)} />
-          </section>
+        </div>
         </div>
       </div>
 

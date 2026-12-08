@@ -47,11 +47,25 @@ Restart the dev server after changing environment variables. Do not put a Supaba
 1. Create a Supabase project.
 2. Open the project's **SQL Editor**, run the contents of [`supabase/schema.sql`](./supabase/schema.sql), and confirm the tables and policies were created.
 3. In Supabase Authentication, disable public sign-ups and create accounts for the authorized team members.
-4. Add the project URL and anon key to `.env` locally and to the deployment environment.
+4. Assign each approved account to a pre-created Team in Supabase SQL Editor. The schema creates **The Hague** and **Amsterdam**. Accounts are not assigned automatically; an account without a Team remains blocked. Assign accounts individually or list only the approved emails:
 
-For an existing project, run [`supabase/migration_v5.sql`](./supabase/migration_v5.sql) to add account-specific color palette preferences.
+   ```sql
+   insert into team_members (user_id, team_id)
+   select id, (select id from teams where name = 'The Hague')
+   from auth.users where email in ('existing1@example.com', 'existing2@example.com')
+   on conflict (user_id) do update set team_id = excluded.team_id;
+   ```
 
-The schema can be re-run to apply its table, column, index, policy, and function definitions. Row-level security restricts the app's data tables to authenticated users. Public share links expose only the selected event rundown and limited contact names/categories; they do not expose contact details or post-event reflections.
+   Change the Team name and email list as needed. Do not include an account until you have decided which Team it belongs to.
+5. Add the project URL and anon key to `.env` locally and to the deployment environment.
+
+For an existing project, run [`supabase/migration_v6.sql`](./supabase/migration_v6.sql). It creates the two Teams, assigns existing records to The Hague, and enforces Team-scoped access. It intentionally does not assign accounts automatically: run the account-mapping SQL above only for accounts you approve. It also ensures account-specific palette preferences exist.
+
+For team-shared custom contact categories on an existing project, run [`supabase/migration_v7.sql`](./supabase/migration_v7.sql) after v6. Team members can add categories; they are stored per Team and available to teammates in the Contacts filters and contact form.
+
+For contact website links on an existing project, run [`supabase/migration_v8.sql`](./supabase/migration_v8.sql) after v7.
+
+The schema can be re-run to apply its table, column, index, policy, and function definitions. Row-level security restricts event, contact, and floor-plan data to the signed-in user's Team. Palette preferences are private to each account. Public share links remain an explicit exception: anyone with a link can view its selected event rundown and limited contact names/categories; they do not expose contact details or post-event reflections.
 
 ## Build and preview
 

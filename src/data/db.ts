@@ -4,7 +4,8 @@ import { supabaseDb, supabaseConfigured } from './supabaseDb'
 
 export interface Db {
   mode: 'local' | 'supabase'
-  loadAll(): Promise<{ events: EventRec[]; contacts: Contact[]; presets: Preset[] }>
+  loadAll(): Promise<{ events: EventRec[]; contacts: Contact[]; presets: Preset[]; contactCategories: string[] }>
+  saveContactCategory(name: string): Promise<void>
   saveEvent(e: EventRec): Promise<void>
   deleteEvent(id: string): Promise<void>
   saveEvents(events: EventRec[]): Promise<void>

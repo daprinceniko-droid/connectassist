@@ -20,9 +20,9 @@ function Fixture({ f }: { f: Fixed }) {
   const tall = f.h > f.w * 1.8
   return (
     <g style={{ pointerEvents: 'none' }}>
-      <rect x={f.x} y={f.y} width={f.w} height={f.h} rx={f.kind === 'pillar' ? f.w / 2 : 8} fill="#ececec" stroke="#b5b5b5" strokeDasharray="6 5" strokeWidth={1.2} {...NS} />
+      <rect x={f.x} y={f.y} width={f.w} height={f.h} rx={f.kind === 'pillar' ? f.w / 2 : 8} fill="#ececec" stroke="#666" strokeDasharray="6 5" strokeWidth={1.2} {...NS} />
       {f.kind !== 'pillar' && f.label && (
-        <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fontSize={22} fill="#8a8a8a" transform={tall ? `rotate(-90 ${cx} ${cy})` : undefined}>{f.label}</text>
+        <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fontSize={22} fill="#444" transform={tall ? `rotate(-90 ${cx} ${cy})` : undefined}>{f.label}</text>
       )}
     </g>
   )
@@ -34,7 +34,7 @@ function Entrance({ f }: { f: Fixed }) {
   return (
     <g style={{ pointerEvents: 'none' }}>
       <rect x={f.x} y={f.y} width={f.w} height={f.h} fill="#fff" />
-      <text x={cap[1]} y={cap[2]} textAnchor={cap[3]} dominantBaseline="central" fontSize={22} fill="#8a8a8a">{cap[0]}</text>
+      <text x={cap[1]} y={cap[2]} textAnchor={cap[3]} dominantBaseline="central" fontSize={22} fill="#444">{cap[0]}</text>
     </g>
   )
 }
@@ -50,11 +50,11 @@ function Shape({ it, sel, num }: { it: PlanItem; sel: boolean; num?: number }) {
         <circle r={w / 2} fill={sel ? INK : '#fff'} stroke={INK} strokeWidth={2} {...NS} />
         <text textAnchor="middle" dominantBaseline="central" fontSize={Math.max(18, w * 0.24)} fill={sel ? '#fff' : INK} transform={`rotate(${-it.rot})`}>{num}</text>
       </>)
-    case 'long': return (<><rect x={-w / 2} y={-h / 2} width={w} height={h} rx={8} fill="#fff" stroke={INK} strokeWidth={1.6} {...NS} />{txt('#8a8a8a', 22)}</>)
+    case 'long': return (<><rect x={-w / 2} y={-h / 2} width={w} height={h} rx={8} fill="#fff" stroke={INK} strokeWidth={1.6} {...NS} />{txt('#444', 22)}</>)
     case 'sofa': return (<><rect x={-w / 2} y={-h / 2} width={w} height={h} rx={Math.min(h / 2, 30)} fill="#d9d9d9" />{txt('#222', 22)}</>)
     case 'stage': return (<><rect x={-w / 2} y={-h / 2} width={w} height={h} rx={18} fill={INK} />{txt('#fff', 28)}</>)
     case 'bar': return (<><rect x={-w / 2} y={-h / 2} width={w} height={h} rx={10} fill="#e1e1e1" />{txt(INK, 24)}</>)
-    case 'plant': return (<><circle r={w / 2} fill="#d9d9d9" /><circle r={w * 0.16} fill="#8a8a8a" /></>)
+    case 'plant': return (<><circle r={w / 2} fill="#d9d9d9" /><circle r={w * 0.16} fill="#444" /></>)
     case 'dj': return (<><rect x={-w / 2} y={-h / 2} width={w} height={h} rx={14} fill="#fff" stroke={INK} strokeWidth={2} {...NS} />{txt(INK, 24)}</>)
     case 'door': return <rect x={-w / 2} y={-Math.max(h, 8) / 2} width={w} height={Math.max(h, 8)} fill={INK} />
     case 'seating': {

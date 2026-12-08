@@ -4,7 +4,7 @@ export type EventType = (typeof EVENT_TYPES)[number]
 export const normalizeType = (t: string | null | undefined): EventType => ((EVENT_TYPES as readonly string[]).includes(t ?? '') ? (t as EventType) : 'Events')
 
 export const CONTACT_CATEGORIES = ['DJ', 'Food', 'Drinks', 'Instructor', 'Sponsor', 'Arts & Crafts', 'Other'] as const
-export type ContactCategory = (typeof CONTACT_CATEGORIES)[number]
+export type ContactCategory = string
 
 export type Rating = 'Rough' | 'Okay' | 'Great'
 
@@ -60,6 +60,7 @@ export interface Contact {
   speciality: string
   email: string
   phone: string
+  website: string
   notes: string
   isSample: boolean
   createdAt: string

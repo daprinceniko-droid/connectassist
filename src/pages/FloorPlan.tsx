@@ -32,7 +32,7 @@ function PalIcon({ kind }: { kind: PlanKind }) {
       {kind === 'sofa' && <rect x="6" y="8" width="34" height="12" rx="6" fill="#d0d0d0" />}
       {kind === 'stage' && <rect x="6" y="6" width="34" height="16" rx="5" fill={INK} />}
       {kind === 'bar' && <rect x="6" y="10" width="34" height="8" rx="4" fill={INK} />}
-      {kind === 'plant' && <><circle cx="23" cy="14" r="9" fill="#d0d0d0" /><circle cx="23" cy="14" r="3.5" fill="#8a8a8a" /></>}
+      {kind === 'plant' && <><circle cx="23" cy="14" r="9" fill="#d0d0d0" /><circle cx="23" cy="14" r="3.5" fill="#444" /></>}
       {kind === 'dj' && <rect x="13" y="3" width="20" height="22" rx="6" {...s} />}
       {kind === 'door' && <rect x="6" y="12" width="34" height="3" fill={INK} />}
       {kind === 'seating' && [0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((c) => <circle key={`${r}${c}`} cx={12 + c * 7.5} cy={6 + r * 8} r="2.8" {...s} strokeWidth="1.1" />))}
@@ -43,16 +43,19 @@ function PalIcon({ kind }: { kind: PlanKind }) {
 export default function FloorPlanPage() {
   const { id } = useParams()
   const [sp] = useSearchParams()
-  const { events, presets, savePreset, deletePreset, patchEvent } = useStore()
+  const { events, presets, savePresetWithStatus, deletePresetWithStatus, patchEventWithStatus } = useStore()
   const toast = useToast()
   const e = events.find((x) => x.id === id)
   const eRef = useRef(e); eRef.current = e
 
   const [floorPlans, setFloorPlans] = useState<FloorPlan[]>(() => (e?.floorPlans?.length ? e.floorPlans : e?.floorPlan ? [e.floorPlan] : [{ room: ROOM_NAMES.includes(e?.room ?? '') ? e!.room : ROOM_NAMES[0], items: [] }]).map((p, index) => ({ ...p, name: floorPlanName(p, index) })))
   const floorPlansRef = useRef(floorPlans); floorPlansRef.current = floorPlans
-  const [planIndex, setPlanIndex] = useState(0)
+  const [planIndex, setPlanIndex] = useState(() => {
+    const requestedIndex = Number(sp.get('plan') ?? 0)
+    return Number.isInteger(requestedIndex) && requestedIndex >= 0 && requestedIndex < floorPlans.length ? requestedIndex : 0
+  })
   const planIndexRef = useRef(planIndex); planIndexRef.current = planIndex
-  const [plan, setPlan] = useState<FloorPlan>(() => floorPlans[0])
+  const [plan, setPlan] = useState<FloorPlan>(() => floorPlans[planIndex])
   const planRef = useRef(plan); planRef.current = plan
   const [past, setPast] = useState<FloorPlan[]>([])
   const [future, setFuture] = useState<FloorPlan[]>([])
@@ -67,7 +70,7 @@ export default function FloorPlanPage() {
   const room = roomLayout(plan.room)
 
   /** Writes the plan to the event. Only does something if there are changes, unless `force` is set (the Save button). */
-  const flush = (force = false) => {
+  const flush = async (force = false) => {
     const cur = eRef.current
     if (!cur || (!dirty.current && !force)) return false
     dirty.current = false
@@ -76,14 +79,15 @@ export default function FloorPlanPage() {
     const updated = floorPlansRef.current.map((item, index) => index === activeIndex ? p : item)
     floorPlansRef.current = updated
     setFloorPlans(updated)
-    patchEvent(cur.id, { floorPlan: updated[0] ?? null, floorPlans: updated, needsFloorPlan: true })
-    setSaved('saved')
-    return true
+    const success = await patchEventWithStatus(cur.id, { floorPlan: updated[0] ?? null, floorPlans: updated, needsFloorPlan: true })
+    dirty.current = !success
+    setSaved(success ? 'saved' : 'dirty')
+    return success
   }
   // Nothing is saved behind your back while you work: the status below the title says what's what.
   useEffect(() => { if (dirty.current) setSaved('dirty') }, [plan])
   // Safety net: leaving the page (Back, a link, closing the tab) with unsaved changes saves them instead of losing them.
-  useEffect(() => () => { if (flush()) toast('Floor plan saved') /* eslint-disable-next-line */ }, [])
+  useEffect(() => () => { if (dirty.current) void flush() /* eslint-disable-next-line */ }, [])
   useEffect(() => {
     if (saved !== 'dirty') return
     const warn = (ev: BeforeUnloadEvent) => { ev.preventDefault() }
@@ -107,7 +111,6 @@ export default function FloorPlanPage() {
   const redo = () => { if (!future.length) return; setPast([...past, plan]); updatePlan(future[0]); setFuture(future.slice(1)); dirty.current = true; setSel(null) }
   const switchPlan = (index: number) => {
     if (index === planIndex || !floorPlansRef.current[index]) return
-    flush()
     planIndexRef.current = index
     setPlanIndex(index)
     planRef.current = floorPlansRef.current[index]
@@ -115,7 +118,6 @@ export default function FloorPlanPage() {
     setPast([]); setFuture([]); setSel(null)
   }
   const addRoomPlan = () => {
-    flush()
     let number = 1
     const names = new Set(floorPlansRef.current.map((item, index) => floorPlanName(item, index)))
     while (names.has(`Room ${number}`)) number++
@@ -137,8 +139,7 @@ export default function FloorPlanPage() {
     planIndexRef.current = nextIndex
     planRef.current = updated[nextIndex]
     setFloorPlans(updated); setPlanIndex(nextIndex); setPlan(updated[nextIndex])
-    patchEvent(e!.id, { floorPlan: updated[0] ?? null, floorPlans: updated, needsFloorPlan: true })
-    setPast([]); setFuture([]); setSel(null); dirty.current = false; setSaved('saved')
+    setPast([]); setFuture([]); setSel(null); dirty.current = true; setSaved('dirty')
   }
 
   const selected = plan.items.find((i) => i.id === sel) ?? null
@@ -269,15 +270,15 @@ export default function FloorPlanPage() {
     <div className="page" onKeyDown={onKey}>
       <div className="topbar">
         {backTo !== '/' && <Back to="/" label="Home" />}
-        <Back to={backTo} label={backLabel} />
+        <Back to={backTo} label={backLabel} state={backLabel === 'Event' ? { skipEventBack: true } : undefined} />
       </div>
       <div className="head" style={{ marginTop: 6 }}>
         <div><h1 className="title" style={{ marginBottom: 8 }}>Floor plan</h1><p className="subtitle">{e.name} · {fmtShort(e.date)} · {floorPlanName(plan, planIndex)} · {plan.room}</p></div>
         <div className="actions">
           <span className={`pill ${saved === 'dirty' ? 'dark' : ''}`} style={{ alignSelf: 'center' }} aria-live="polite">{status}</span>
-          <button className="btn primary" disabled={saved === 'saved' || (saved === 'idle' && hasSavedPlans)} onClick={() => { flush(true); toast('Floor plans saved') }}>{saved === 'saved' || (saved === 'idle' && hasSavedPlans) ? '✓ Saved' : 'Save floor plans'}</button>
+          <button className="btn primary" disabled={saved === 'saved' || (saved === 'idle' && hasSavedPlans)} onClick={() => void flush(true)}>Save</button>
           <button className="btn" onClick={() => setModal('preset')}>Save as preset</button>
-          <button className="btn" onClick={async () => { flush(); await downloadFloorPlanPdf(e.name, e.date, plan); toast('PDF exported') }}>Export PDF</button>
+          <button className="btn" onClick={async () => { await downloadFloorPlanPdf(e.name, e.date, plan); toast('PDF exported') }}>Export PDF</button>
         </div>
       </div>
 
@@ -315,7 +316,7 @@ export default function FloorPlanPage() {
         <div className="stack">
           <section className="card dark" aria-label="Presets" style={{ padding: 24 }}>
             <h3 style={{ margin: 0, fontSize: 24 }}>Presets</h3>
-            <p style={{ color: 'var(--main-foreground)', opacity: .78, fontSize: 14, margin: '4px 0 14px' }}>Start from a saved layout</p>
+            <p style={{ color: 'var(--main-foreground)', fontSize: 14, margin: '4px 0 14px' }}>Start from a saved layout</p>
             <div className="preset-list">
               {starters.map((s) => (
                 <button key={s.name} className={`preset ${plan.basedOn === s.name ? 'on' : ''}`} aria-pressed={plan.basedOn === s.name} onClick={() => applyPreset(s.name, s.items)}>
@@ -324,7 +325,7 @@ export default function FloorPlanPage() {
                 <div key={p.id} className="preset-wrap">
                   <button className={`preset ${plan.basedOn === p.name ? 'on' : ''}`} aria-pressed={plan.basedOn === p.name} onClick={() => applyPreset(p.name, p.items)}>
                     <span>{p.name}</span><small>{statLabel(p.items).split(' · ')[0]}</small></button>
-                  <button className="x" aria-label={`Delete preset ${p.name}`} onClick={async () => { await deletePreset(p.id); toast('Preset deleted') }}>×</button>
+                  <button className="x" aria-label={`Delete preset ${p.name}`} onClick={async () => { if (await deletePresetWithStatus(p.id)) toast('Preset deleted') }}>×</button>
                 </div>))}
             </div>
           </section>
@@ -352,9 +353,9 @@ export default function FloorPlanPage() {
       {modal === 'preset' && <SavePreset defaultName={plan.basedOn && !STARTERS.includes(plan.basedOn as never) ? plan.basedOn : ''} room={plan.room} onClose={() => setModal(null)}
         onSave={async (name) => {
           const ex = mine.find((p) => p.name.toLowerCase() === name.toLowerCase())
-          await savePreset({ id: ex?.id ?? uid(), name, room: plan.room, items: plan.items, createdAt: ex?.createdAt ?? new Date().toISOString() })
-          updatePlan({ ...plan, basedOn: name }); dirty.current = true; setSaved('dirty'); setModal(null); toast('Preset saved') }} />}
-      {modal === 'custom' && <CustomEl onClose={() => setModal(null)} onAdd={(label, w, h) => { if (add('custom', undefined, undefined, { label, w, h })) { setModal(null); toast('Custom element added') } }} />}
+          const saved = await savePresetWithStatus({ id: ex?.id ?? uid(), name, room: plan.room, items: plan.items, createdAt: ex?.createdAt ?? new Date().toISOString() })
+          if (saved) { updatePlan({ ...plan, basedOn: name }); dirty.current = true; setSaved('dirty'); setModal(null) } }} />}
+      {modal === 'custom' && <CustomEl onClose={() => setModal(null)} onAdd={(label, w, h) => { if (add('custom', undefined, undefined, { label, w, h })) setModal(null) }} />}
     </div>
   )
 }
