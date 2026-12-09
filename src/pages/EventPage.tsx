@@ -9,6 +9,7 @@ import { isUpcoming, needsUpdate, pct, peopleOf, whenFull, whenShort } from '../
 import { repeatEvery } from '../lib/recurrence'
 import { fmtFull, todayISO, uid } from '../lib/dates'
 import { useToast } from '../state/ToastProvider'
+import { EVENT_TYPES } from '../types'
 
 export default function EventPage() {
   const { id } = useParams()
@@ -17,6 +18,9 @@ export default function EventPage() {
   const [newTodoText, setNewTodoText] = useState('')
   const nav = useNavigate()
   const location = useLocation()
+  const selectedGalleryType = (location.state as { galleryType?: string } | null)?.galleryType
+  const galleryType = EVENT_TYPES.find((eventType) => eventType === selectedGalleryType)
+  const galleryPath = galleryType ? `/gallery?type=${encodeURIComponent(galleryType)}` : '/gallery'
   const toast = useToast()
   const skipEventBack = (location.state as { skipEventBack?: boolean } | null)?.skipEventBack === true
   const backSteps = skipEventBack ? 2 : 1
@@ -44,13 +48,13 @@ export default function EventPage() {
   const deleteCurrentEvent = async () => {
     if (!await deleteEventWithStatus(e.id)) return
     toast('Event deleted')
-    nav('/gallery')
+    nav(galleryPath)
   }
   const deleteUpcomingEvents = async () => {
     const ids = [e.id, ...upcomingInSeries.map((event) => event.id)]
     if (!await deleteEventsWithStatus(ids)) return
     toast(`${ids.length} events deleted`)
-    nav('/gallery')
+    nav(galleryPath)
   }
   const addTodo = () => {
     const text = newTodoText.trim()
@@ -62,17 +66,33 @@ export default function EventPage() {
   return (
     <div className="page">
       <div className="topbar"><Back to="/" label="Home" />{canGoBack && <button type="button" className="btn back" onClick={goBack}>← Back</button>}</div>
-      <div className="head" style={{ marginTop: 6 }}>
-        <div>
-          <h1 className="title" style={{ marginBottom: 8 }}>{e.name}</h1>
-          <p className="subtitle">{whenShort(e)} · {rooms.join(', ')} · {e.type}</p>
+      {e.coverUrl ? (
+        <section className="event-hero" aria-label="Event overview">
+          <div className="event-hero-art" aria-hidden="true"><img src={e.coverUrl} alt="" /></div>
+          <div className="event-hero-content">
+            <span className="eyebrow">Event overview</span>
+            <h1 className="title">{e.name}</h1>
+            <p className="subtitle">{whenShort(e)} · {rooms.join(', ')} · {e.type}</p>
+            <div className="actions">
+              <Link className="btn primary" to={`/events/${e.id}/edit`} state={galleryType ? { galleryType } : undefined}>Edit</Link>
+              <Link className="btn" to={`/events/new?from=${e.id}`} state={galleryType ? { galleryType } : undefined}>Reuse this event</Link>
+              <button type="button" className="btn" onClick={() => setConfirmDel(true)}>Delete event</button>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <div className="head" style={{ marginTop: 6 }}>
+          <div>
+            <h1 className="title" style={{ marginBottom: 8 }}>{e.name}</h1>
+            <p className="subtitle">{whenShort(e)} · {rooms.join(', ')} · {e.type}</p>
+          </div>
+          <div className="actions">
+            <Link className="btn primary" to={`/events/${e.id}/edit`} state={galleryType ? { galleryType } : undefined}>Edit</Link>
+            <Link className="btn" to={`/events/new?from=${e.id}`} state={galleryType ? { galleryType } : undefined}>Reuse this event</Link>
+            <button type="button" className="btn" onClick={() => setConfirmDel(true)}>Delete event</button>
+          </div>
         </div>
-        <div className="actions">
-          <Link className="btn primary" to={`/events/${e.id}/edit`}>Edit</Link>
-          <Link className="btn" to={`/events/new?from=${e.id}`}>Reuse this event</Link>
-          <button type="button" className="btn" onClick={() => setConfirmDel(true)}>Delete event</button>
-        </div>
-      </div>
+      )}
 
       <div className="event-grid">
         {upcoming ? (
@@ -142,6 +162,21 @@ export default function EventPage() {
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   <span>{repeatEvery(e.repeat)} · {series.filter((x) => x.date >= todayISO()).length} upcoming, until {fmtFull(series[series.length - 1].date)}</span>
                 </span></div>)}
+            {series.length > 0 && e.repeat && (
+              <div className="series-dates" aria-label="Recurring event dates">
+                <div className="series-dates-heading"><span className="eyebrow">All dates · edit separately</span><span className="pill">{series.length}</span></div>
+                <ul>
+                  {series.map((occurrence) => (
+                    <li key={occurrence.id} className={occurrence.id === e.id ? 'current' : ''}>
+                      <Link className="series-date-main" to={`/events/${occurrence.id}`} replace state={location.state} aria-current={occurrence.id === e.id ? 'page' : undefined}>
+                        <span>{fmtFull(occurrence.date)}</span>
+                        <small>{occurrence.time}{occurrence.endTime ? ` – ${occurrence.endTime}` : ''}{occurrence.id === e.id ? ' · Current' : ''}</small>
+                      </Link>
+                      <Link className="series-date-edit" to={`/events/${occurrence.id}/edit`} state={galleryType ? { galleryType } : undefined} aria-label={`Edit event on ${fmtFull(occurrence.date)}`}>Edit</Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>)}
             <div className="kv"><span>Rooms</span><span>{rooms.join(', ')}</span></div>
             <div className="kv"><span>Type</span><span>{e.type}</span></div>
             <div className="kv"><span>DJ</span><span>{chips(djs, 'To be confirmed')}</span></div>
@@ -161,7 +196,7 @@ export default function EventPage() {
                   </Link>
                   <div className="event-floor-plan-footer">
                     <Link to={`/events/${e.id}/floorplan?back=event&plan=${index}`} className="event-floor-plan-label">
-                      {floorPlanName(plan, index)} - {plan.room} · {plan.basedOn ?? 'Custom layout'}
+                      {floorPlanName(plan, index)} - {plan.room}
                     </Link>
                     <button type="button" className="icon-button event-floor-plan-delete" aria-label={`Delete floor plan for ${plan.room}`} title={`Delete ${plan.room}`} onClick={() => removeFloorPlan(index)}>
                       <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

@@ -93,7 +93,7 @@ export async function downloadRundownPdf(e: SharedEvent) {
     label('Floor plan')
     doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(...ink); doc.text(`${floorPlanName(plan, index)} · ${plan.room}`, L, y); y += 5
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(...grey)
-    doc.text([plan.basedOn, statLabel(plan.items)].filter(Boolean).join('  ·  '), L, y); y += 6
+    doc.text(statLabel(plan.items), L, y); y += 6
     drawPlan(doc, plan, L, y, R - L, 200)
   }
 
@@ -174,7 +174,7 @@ export async function downloadFloorPlanPdf(eventName: string, date: string, plan
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
   doc.setFont('helvetica', 'bold'); doc.setFontSize(22); doc.setTextColor(10, 10, 10); doc.text(`Floor plan · ${eventName}`, 15, 20)
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(138, 138, 138)
-  doc.text([fmtFull(date), `${floorPlanName(plan, 0)} · ${plan.room}`, plan.basedOn, statLabel(plan.items)].filter(Boolean).join('  ·  '), 15, 28)
+  doc.text([fmtFull(date), `${floorPlanName(plan, 0)} · ${plan.room}`, statLabel(plan.items)].join('  ·  '), 15, 28)
   drawPlan(doc, plan, 15, 34, 267, 150)
   doc.setFontSize(8); doc.text('Floor plan · The Social Hub The Hague · made with ConnectAssist · room outlines are approximate', 15, 200)
   doc.save(`Floor plan - ${eventName.replace(/[^\w\- ]+/g, '')} - ${date}.pdf`)

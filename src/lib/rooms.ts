@@ -10,10 +10,10 @@ export interface RoomLayout {
   name: string; w: number; h: number; fixed: Fixed[]
   /** Walls of a non-rectangular room (corners in order). Without it the room is the w x h rectangle. */
   outline?: [number, number][]
-  /** Parts of the w x h box that are outside the room (used so presets never place furniture there). */
+  /** Parts of the w x h box that are outside the room (used so sample layouts never place furniture there). */
   voids?: Rect[]
-  /** Where the starter presets put the stage and furniture, for rooms where the default doesn't suit. */
-  preset?: { stage: Rect; reg: { x0: number; y0: number; x1: number; y1: number }; long: boolean }
+  /** Where sample starter layouts place furniture when the default arrangement doesn't suit. */
+  starterLayout?: { stage: Rect; reg: { x0: number; y0: number; x1: number; y1: number }; long: boolean }
 }
 
 const T = 30 // thickness of the wall gap drawn for an entrance
@@ -39,7 +39,7 @@ export const ROOM_LAYOUTS: RoomLayout[] = [
       fx('nook', '', 604, 936, 262, 84),
       entrance(1800, 1020, 'top', 1255, 200),
     ],
-    preset: { stage: { x: 700, y: 195, w: 450, h: 130 }, reg: { x0: 200, y0: 300, x1: 1700, y1: 940 }, long: false },
+    starterLayout: { stage: { x: 700, y: 195, w: 450, h: 130 }, reg: { x0: 200, y0: 300, x1: 1700, y1: 940 }, long: false },
   },
   { // sketch: screen on the top wall, a deep recess on each side wall, door bottom left
     name: 'Meeting Space 1', w: 800, h: 600,
@@ -48,7 +48,7 @@ export const ROOM_LAYOUTS: RoomLayout[] = [
       fx('rl', '', 0, 92, 50, 344), fx('rr', '', 720, 82, 80, 360),
       entrance(800, 600, 'bottom', 132, 100),
     ],
-    preset: { stage: { x: 400, y: 135, w: 320, h: 110 }, reg: { x0: 100, y0: 240, x1: 700, y1: 500 }, long: false },
+    starterLayout: { stage: { x: 400, y: 135, w: 320, h: 110 }, reg: { x0: 100, y0: 240, x1: 700, y1: 500 }, long: false },
   },
   { // sketch: two pillars mid-room, a recess on each side wall, a door at each end of the bottom wall, folding-wall ticks
     name: 'Meeting Space 2+3', w: 1500, h: 675,
@@ -58,7 +58,7 @@ export const ROOM_LAYOUTS: RoomLayout[] = [
       fx('fold-t', '', 762, 0, 10, 30), fx('fold-b', '', 762, 645, 10, 30),
       entrance(1500, 675, 'bottom', 122, 111), entrance(1500, 675, 'bottom', 1383, 100),
     ],
-    preset: { stage: { x: 300, y: 150, w: 420, h: 120 }, reg: { x0: 100, y0: 250, x1: 1400, y1: 560 }, long: false },
+    starterLayout: { stage: { x: 300, y: 150, w: 420, h: 120 }, reg: { x0: 100, y0: 250, x1: 1400, y1: 560 }, long: false },
   },
   { // sketch: a long corridor (door on the left, stairs up and down) opening into a wide hall on the right
     name: 'Catwalk', w: 2400, h: 951,
@@ -68,7 +68,7 @@ export const ROOM_LAYOUTS: RoomLayout[] = [
       fx('stairs-up', 'Stairs', 238, 178, 312, 120), fx('stairs-down', 'Stairs', 238, 680, 312, 120),
       entrance(2400, 951, 'left', 481, 132),
     ],
-    preset: { stage: { x: 230, y: 489, w: 130, h: 300 }, reg: { x0: 380, y0: 290, x1: 1880, y1: 690 }, long: true },
+    starterLayout: { stage: { x: 230, y: 489, w: 130, h: 300 }, reg: { x0: 380, y0: 290, x1: 1880, y1: 690 }, long: true },
   },
   { // not sketched yet: placeholder
     name: 'Lobby', w: 1500, h: 900,

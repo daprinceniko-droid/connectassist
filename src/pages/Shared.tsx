@@ -6,14 +6,14 @@ import { whenFull } from '../lib/select'
 import PlanSvg from '../components/PlanSvg'
 import { floorPlanName, floorPlansOf, statLabel } from '../lib/plan'
 import type { SharedEvent } from '../types'
-import { Back } from '../components/ui'
+import { Back, Splash } from '../components/ui'
 
 /** Public, read-only rundown for staff. No login, no contact details. */
 export default function Shared() {
   const { token = '' } = useParams()
   const [e, setE] = useState<SharedEvent | null | undefined>(undefined)
   useEffect(() => { db.getShared(token).then(setE).catch(() => setE(null)) }, [token])
-  if (e === undefined) return <div className="splash">Loading rundown…</div>
+  if (e === undefined) return <Splash text="Loading rundown…" />
   if (!e) return <div className="center"><div className="login"><h1>Link not available</h1><p className="subtitle">This rundown link is no longer active. Ask Pawl for a new one.</p></div></div>
   const dj = e.contacts.filter((c) => c.category === 'DJ').map((c) => c.name)
   const vendors = e.contacts.filter((c) => c.category !== 'DJ').map((c) => c.name)

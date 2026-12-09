@@ -48,7 +48,7 @@ export const floorPlansOf = (event: Pick<EventRec, 'floorPlan' | 'floorPlans'>):
 export const floorPlanName = (plan: FloorPlan, index: number) => plan.name ?? `Room ${index + 1}`
 export const clonePlan = (p: FloorPlan): FloorPlan => ({ ...p, items: cloneItems(p.items) })
 
-/* ---------- starter presets, generated to fit each room ---------- */
+/* ---------- sample starter layouts, generated to fit each room ---------- */
 interface Box { x0: number; y0: number; x1: number; y1: number }
 const boxOf = (cx: number, cy: number, w: number, h: number): Box => ({ x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 })
 const hit = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0
@@ -79,7 +79,7 @@ function fillGrid(reg: Box, iw: number, ih: number, gx: number, gy: number, maxC
 
 function stageAndRegion(room: RoomLayout) {
   const M = 80
-  if (room.preset) { const p = room.preset; return { stage: newItem('stage', p.stage.x, p.stage.y, { w: p.stage.w, h: p.stage.h }), reg: { ...p.reg } as Box, long: p.long } }
+  if (room.starterLayout) { const p = room.starterLayout; return { stage: newItem('stage', p.stage.x, p.stage.y, { w: p.stage.w, h: p.stage.h }), reg: { ...p.reg } as Box, long: p.long } }
   if (room.h >= 500) {
     const sw = Math.min(450, room.w * 0.32), sh = 130
     return { stage: newItem('stage', snap(M + sw / 2), snap(M + sh / 2), { w: sw, h: sh }), reg: { x0: M, y0: M + sh + 70, x1: room.w - M, y1: room.h - M - 60 } as Box, long: false }
@@ -132,4 +132,4 @@ export function starterItems(roomName: string, name: string): PlanItem[] {
   } else out.push(...fillGrid(r, 180, 60, 120, 60, 4, 2, avoid, (x, y) => newItem('sofa', x, y)))
   return out
 }
-export const starterPlan = (room: string, name: string): FloorPlan => ({ room, items: starterItems(room, name), basedOn: name })
+export const starterPlan = (room: string, name: string): FloorPlan => ({ room, items: starterItems(room, name) })

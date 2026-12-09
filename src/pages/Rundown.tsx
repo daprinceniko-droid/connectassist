@@ -151,10 +151,10 @@ function RundownEditor({ e }: { e: EventRec }) {
                 {floorPlans.length ? floorPlans.map((plan, index) => (
                   <div key={floorPlanName(plan, index)} style={{ marginBottom: 18 }}>
                     <Link to={FLOOR_PLAN(e.id)} className="fp-box" style={{ display: 'block' }}><PlanSvg plan={plan} /></Link>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, gap: 10 }}><b>{floorPlanName(plan, index)} · {plan.room} · {plan.basedOn ?? 'Custom layout'} · {statLabel(plan.items).split(' · ')[0]}</b><Link className="link-arrow" to={FLOOR_PLAN(e.id)}>Edit ↗</Link></div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, gap: 10 }}><b>{floorPlanName(plan, index)} · {plan.room} · {statLabel(plan.items).split(' · ')[0]}</b><Link className="link-arrow" to={FLOOR_PLAN(e.id)}>Edit ↗</Link></div>
                   </div>
                 )) : (<>
-                  <Link to={FLOOR_PLAN(e.id)} className="drop"><span className="plus">+</span><b>Add floor plan</b><span>Pick a preset or build one</span></Link>
+                  <Link to={FLOOR_PLAN(e.id)} className="drop"><span className="plus">+</span><b>Add floor plan</b><span>Build one or reuse a previous floor plan</span></Link>
                   <button className="btn sm" style={{ marginTop: 14 }} onClick={() => void patchEventWithStatus(e.id, { needsFloorPlan: false })}>This event doesn’t need one</button>
                 </>)}
               </section>)}

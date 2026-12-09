@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useStore } from '../state/StoreProvider'
 import { useToast } from '../state/ToastProvider'
 import { Back, Modal } from '../components/ui'
@@ -112,8 +112,12 @@ function EventTimeInput({ id, value, invalid, onChange }: { id: string; value: s
 export default function EventForm() {
   const { id } = useParams()
   const [sp] = useSearchParams()
+  const location = useLocation()
   const { events, contacts, saveEventWithStatus, saveEventsWithStatus, saveContactWithStatus, deleteEventWithStatus, deleteEventsWithStatus } = useStore()
   const toast = useToast()
+  const selectedGalleryType = (location.state as { galleryType?: string } | null)?.galleryType
+  const galleryType = EVENT_TYPES.find((eventType) => eventType === selectedGalleryType)
+  const galleryPath = galleryType ? `/gallery?type=${encodeURIComponent(galleryType)}` : '/gallery'
   const nav = useNavigate()
   const { user } = useAuth()
   const editing = id ? events.find((e) => e.id === id) : undefined
@@ -269,14 +273,14 @@ export default function EventForm() {
       let success: boolean
       if (applyToAll && otherInSeries.length) {
         // Only the things that define the series. Dates, notes, timelines and floor plans stay as they are on each event.
-        const shared = { name: base.name, time: base.time, endTime: base.endTime, room: base.room, type: base.type, expectedGuests: base.expectedGuests, staffCount: base.staffCount, needsFloorPlan: base.needsFloorPlan, contactIds: base.contactIds, bookedBy: base.bookedBy }
+        const shared = { name: base.name, time: base.time, endTime: base.endTime, room: base.room, type: base.type, expectedGuests: base.expectedGuests, staffCount: base.staffCount, needsFloorPlan: base.needsFloorPlan, contactIds: base.contactIds, bookedBy: base.bookedBy, coverUrl: base.coverUrl }
         success = await saveEventsWithStatus([mine, ...otherInSeries.map((x) => ({ ...x, ...shared }))])
       } else {
         success = await saveEventWithStatus(mine)
       }
       if (!success) return false
       dirty.current = false
-      if (options.navigateAfter) nav(`/events/${editing.id}`)
+      if (options.navigateAfter) nav(`/events/${editing.id}`, { state: location.state })
     } else {
       const src = usedFrom ? events.find((x) => x.id === usedFrom) : undefined
       const copiedPlans = srcPlans.length && srcPlans[0].room === room ? srcPlans.map(clonePlan) : []
@@ -298,7 +302,7 @@ export default function EventForm() {
       }
       dirty.current = false
       if (options.navigateAfter !== false) {
-        nav(`/events/${rec.id}`, { state: { skipEventBack: true } })
+        nav(`/events/${rec.id}`, { state: { skipEventBack: true, ...(galleryType ? { galleryType } : {}) } })
         requestAnimationFrame(() => window.scrollTo(0, 0))
       }
     }
@@ -330,7 +334,7 @@ export default function EventForm() {
       return
     }
     toast(allUpcoming ? `${upcomingInSeries.length + 1} events deleted` : 'Event deleted')
-    nav('/gallery')
+    nav(galleryPath)
   }
 
   return (

@@ -1,4 +1,4 @@
-import { normalizeType, type Contact, type ContactCategory, type EventRec, type Preset, type Rating, type SharedEvent } from '../types'
+import { normalizeType, type Contact, type ContactCategory, type EventRec, type Rating, type SharedEvent } from '../types'
 import type { Db } from './db'
 import { supabase, supabaseConfigured } from './supabaseClient'
 export { supabaseConfigured }
@@ -29,24 +29,20 @@ const contactToRow = (c: Contact) => ({
   id: c.id, name: c.name, category: c.category, speciality: c.speciality, email: c.email,
   phone: c.phone, website: c.website, notes: c.notes, is_sample: c.isSample,
 })
-const presetFromRow = (r: any): Preset => ({ id: r.id, name: r.name, room: r.room, items: r.items ?? [], createdAt: r.created_at })
 const check = ({ error }: { error: { message: string } | null }) => { if (error) throw new Error(error.message) }
 
 export const supabaseDb: Db = {
   mode: 'supabase',
   async loadAll() {
-    const [ev, co, pr, categories] = await Promise.all([
+    const [ev, co, categories] = await Promise.all([
       supabase.from('events').select('*').order('date', { ascending: false }),
       supabase.from('contacts').select('*').order('name'),
-      supabase.from('floor_plan_presets').select('*').order('name'),
       supabase.from('contact_categories').select('name').order('name'),
     ])
     check(ev); check(co); check(categories)
-    // presets table is new: if it hasn't been created yet, keep the rest of the app working
     return {
       events: (ev.data ?? []).map(eventFromRow),
       contacts: (co.data ?? []).map(contactFromRow),
-      presets: pr.error ? [] : (pr.data ?? []).map(presetFromRow),
       contactCategories: (categories.data ?? []).map((category) => category.name),
     }
   },
@@ -57,8 +53,6 @@ export const supabaseDb: Db = {
   async deleteEvents(ids) { if (ids.length) check(await supabase.from('events').delete().in('id', ids)) },
   async saveContact(c) { check(await supabase.from('contacts').upsert(contactToRow(c))) },
   async deleteContact(id) { check(await supabase.from('contacts').delete().eq('id', id)) },
-  async savePreset(p) { check(await supabase.from('floor_plan_presets').upsert({ id: p.id, name: p.name, room: p.room, items: p.items })) },
-  async deletePreset(id) { check(await supabase.from('floor_plan_presets').delete().eq('id', id)) },
   async getShared(token) {
     const { data, error } = await supabase.rpc('get_shared_event', { p_token: token })
     if (error) throw new Error(error.message)

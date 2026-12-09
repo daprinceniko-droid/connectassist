@@ -1,18 +1,30 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { useStore } from '../state/StoreProvider'
 import { Back } from '../components/ui'
 import { EVENT_TYPES } from '../types'
 import { fmtShort } from '../lib/dates'
-import { byDateDesc, isUpcoming, needsUpdate, peopleOf } from '../lib/select'
+import { repeatEvery } from '../lib/recurrence'
+import { byDateAsc, byDateDesc, isUpcoming, needsUpdate, peopleOf } from '../lib/select'
+
+function RepeatIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m17 2 4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15" />
+      <path d="m7 22-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" />
+    </svg>
+  )
+}
 
 export default function Gallery() {
   const { events, contacts, loadSample } = useStore()
   const thisYear = String(new Date().getFullYear())
   const years = useMemo(() => [...new Set([thisYear, ...events.map((e) => e.date.slice(0, 4))])].sort().reverse(), [events, thisYear])
   const [year, setYear] = useState(thisYear)
-  const [type, setType] = useState<string>('All')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const selectedType = searchParams.get('type')
+  const type = EVENT_TYPES.find((eventType) => eventType === selectedType) ?? 'All'
   const [q, setQ] = useState('')
   const [activeOverview, setActiveOverview] = useState<{ id: string; target: HTMLAnchorElement } | null>(null)
   const [overviewVisible, setOverviewVisible] = useState(false)
@@ -20,13 +32,40 @@ export default function Gallery() {
   const overviewRef = useRef<HTMLDivElement>(null)
   const hideOverviewTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const inYear = events.filter((e) => e.date.startsWith(year))
+  const inYear = useMemo(() => events.filter((e) => e.date.startsWith(year)), [events, year])
   const term = q.trim().toLowerCase()
-  const shown = inYear
-    .filter((e) => type === 'All' || e.type === type)
-    .filter((e) => !term || [e.name, e.type, e.room, ...peopleOf(e, contacts).map((p) => p.name)].some((s) => s.toLowerCase().includes(term)))
-    .sort(byDateDesc)
-  const count = (t: string) => inYear.filter((e) => t === 'All' || e.type === t).length
+  const groupedInYear = useMemo(() => {
+    const groups = new Map<string, typeof events>()
+    for (const event of inYear) {
+      const key = event.seriesId && event.repeat ? `series:${event.seriesId}` : `event:${event.id}`
+      groups.set(key, [...(groups.get(key) ?? []), event])
+    }
+    return [...groups].map(([key, occurrences]) => ({
+      key,
+      occurrences: occurrences.sort(byDateAsc),
+      recurring: key.startsWith('series:'),
+      seriesEvents: key.startsWith('series:')
+        ? events.filter((event) => `series:${event.seriesId}` === key).sort(byDateAsc)
+        : [],
+    }))
+  }, [events, inYear])
+  const shown = useMemo(() => groupedInYear
+    .map((group) => {
+      const matchingType = group.occurrences.filter((event) => type === 'All' || event.type === type)
+      if (!matchingType.length) return null
+      const event = matchingType.find(isUpcoming) ?? matchingType[matchingType.length - 1]
+      return {
+        ...group,
+        event,
+        nextUpcoming: group.seriesEvents.find(isUpcoming),
+      }
+    })
+    .filter((group): group is NonNullable<typeof group> => !!group)
+    .filter((group) => !term || group.occurrences.some((event) =>
+      [event.name, event.type, event.room, ...peopleOf(event, contacts).map((person) => person.name)]
+        .some((value) => value.toLowerCase().includes(term))))
+    .sort((a, b) => byDateDesc(a.event, b.event)), [contacts, groupedInYear, term, type])
+  const count = (t: string) => groupedInYear.filter((group) => t === 'All' || group.occurrences.some((event) => event.type === t)).length
   const showOverview = (id: string, target: HTMLAnchorElement) => {
     if (hideOverviewTimer.current) clearTimeout(hideOverviewTimer.current)
     setActiveOverview({ id, target })
@@ -74,7 +113,12 @@ export default function Gallery() {
         <div><Back to="/" label="Home" /></div>
         <span className="eyebrow">Type</span>
         {['All', ...EVENT_TYPES].map((t) => (
-          <button key={t} className={`nav-row ${type === t ? 'on' : ''}`} aria-pressed={type === t} onClick={() => setType(t)}>
+          <button key={t} className={`nav-row ${type === t ? 'on' : ''}`} aria-pressed={type === t} onClick={() => setSearchParams((current) => {
+            const next = new URLSearchParams(current)
+            if (t === 'All') next.delete('type')
+            else next.set('type', t)
+            return next
+          }, { replace: true })}>
             <span>{t === 'All' ? 'All events' : t}</span><span className="n">{count(t)}</span>
           </button>
         ))}
@@ -83,15 +127,18 @@ export default function Gallery() {
       </aside>
       <main className="side-main">
         <div className="head" style={{ marginBottom: 0 }}>
-          <div><h1 className="title" style={{ marginTop: 0 }}>Gallery</h1><p className="subtitle">Browse past events and reuse what worked.</p></div>
+          <div><h1 className="title" style={{ marginTop: 0 }}>Gallery</h1><p className="subtitle">Browse events.</p></div>
           <input className="input pill-input" style={{ maxWidth: 380 }} aria-label="Search events" placeholder="Search events…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="cards">
-          <Link to="/events/new" className="ecard new"><span className="plus">+</span>New event</Link>
-          {shown.map((e) => (
+          <Link to="/events/new" state={{ galleryType: type }} className="ecard new"><span className="plus">+</span>New event</Link>
+          {shown.map((group) => {
+            const e = group.event
+            return (
             <Link
-              key={e.id}
+              key={group.key}
               to={`/events/${e.id}`}
+              state={{ galleryType: type }}
               className={`ecard ${e.coverUrl ? 'cover' : ''}`}
               style={e.coverUrl ? { backgroundImage: `url(${e.coverUrl})` } : undefined}
               onMouseEnter={(ev) => showOverview(e.id, ev.currentTarget)}
@@ -101,14 +148,19 @@ export default function Gallery() {
             >
               <div className="top">
                 <span className="pill">{e.type}</span>
-                {isUpcoming(e) ? <span className="pill dark">Upcoming</span> : needsUpdate(e) && <span className="pill dark">Needs update</span>}
+                {group.recurring && <span className="pill repeat-icon" title={`Repeats ${e.repeat ? repeatEvery(e.repeat) : 'regularly'}`} aria-label={`Recurring event, repeats ${e.repeat ? repeatEvery(e.repeat) : 'regularly'}`}><RepeatIcon /></span>}
+                {group.recurring
+                  ? group.nextUpcoming ? <span className="pill dark">Upcoming</span> : needsUpdate(e) && <span className="pill dark">Needs update</span>
+                  : isUpcoming(e) ? <span className="pill dark">Upcoming</span> : needsUpdate(e) && <span className="pill dark">Needs update</span>}
               </div>
               <div>
                 <h3>{e.name}</h3>
-                <span className="meta">{fmtShort(e.date)} · {isUpcoming(e) ? 'Upcoming' : e.actualGuests != null ? `${e.actualGuests} guests` : e.expectedGuests ? `${e.expectedGuests} expected` : 'No guest count'}</span>
+                <span className="meta">{group.recurring
+                  ? `${group.occurrences.length} date${group.occurrences.length === 1 ? '' : 's'} in ${year} · ${e.repeat ? repeatEvery(e.repeat) : 'Recurring'}${group.nextUpcoming ? ` · Next ${fmtShort(group.nextUpcoming.date)}` : ''}`
+                  : `${fmtShort(e.date)} · ${isUpcoming(e) ? 'Upcoming' : e.actualGuests != null ? `${e.actualGuests} guests` : e.expectedGuests ? `${e.expectedGuests} expected` : 'No guest count'}`}</span>
               </div>
             </Link>
-          ))}
+          )})}
         </div>
         {activeOverview && (() => {
           const event = events.find((item) => item.id === activeOverview.id)

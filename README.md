@@ -8,7 +8,7 @@ ConnectAssist is an event-planning workspace for the Connector team at The Socia
 - Generate and edit event rundowns, with a dashboard for upcoming work and to-dos.
 - Browse past events and search event and contact information.
 - Track post-event attendance, ratings, and reflections.
-- Build room layouts with draggable furniture, presets, undo/redo, and live table and seat counts.
+- Build room layouts with draggable furniture, previous-event floor-plan reuse, undo/redo, and live table and seat counts.
 - Export a rundown or floor plan as a PDF, or share a read-only rundown link with staff.
 - Maintain a vendor and contact directory.
 

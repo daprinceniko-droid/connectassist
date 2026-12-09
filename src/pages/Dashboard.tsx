@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../state/StoreProvider'
 import { useAuth } from '../state/AuthProvider'
 import { useToast } from '../state/ToastProvider'
 import { loadPalettePreference, savePalettePreference } from '../data/palettePreferences'
-import { applyPalette, getPaletteId, PALETTES, PALETTE_STORAGE_KEY, type PaletteId } from '../lib/palettes'
+import { applyPalette, getPaletteId, PALETTES, PALETTE_STORAGE_KEY, PALETTE_USER_STORAGE_KEY, type PaletteId } from '../lib/palettes'
 import { addDays, fmtCal, fmtFull, monthGrid, monthName, parseISO, todayISO, weekdayLetters } from '../lib/dates'
 import { byDateAsc, lastDay, nextUp, whenShort } from '../lib/select'
 
@@ -18,25 +18,30 @@ export default function Dashboard() {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const palettePickerRef = useRef<HTMLDivElement>(null)
-  const [palette, setPalette] = useState<PaletteId>(() => getPaletteId(demo ? window.localStorage.getItem(PALETTE_STORAGE_KEY) : null))
-  const [savedPalette, setSavedPalette] = useState(palette)
+  const [palette, setPalette] = useState<PaletteId>(() => {
+    const cachedUserId = window.localStorage.getItem(PALETTE_USER_STORAGE_KEY)
+    const cachedPalette = !userId || cachedUserId === userId ? window.localStorage.getItem(PALETTE_STORAGE_KEY) : null
+    return getPaletteId(cachedPalette)
+  })
   const [paletteReady, setPaletteReady] = useState(false)
   const paletteRef = useRef(palette); paletteRef.current = palette
-  const savedPaletteRef = useRef(savedPalette); savedPaletteRef.current = savedPalette
+  const savedPaletteRef = useRef(palette)
   const persistPaletteRef = useRef<(selected: PaletteId) => Promise<void>>(async () => {})
   const paletteSavePromise = useRef<Promise<void> | null>(null)
   const savePaletteRef = useRef<() => Promise<void>>(async () => {})
-  const active = useRef(true)
-  useEffect(() => {
-    active.current = true
-    return () => { active.current = false }
-  }, [])
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyPalette(palette)
   }, [palette])
   persistPaletteRef.current = async (selected) => {
-    if (demo) window.localStorage.setItem(PALETTE_STORAGE_KEY, selected)
-    else if (userId) await savePalettePreference(userId, selected)
+    if (demo) {
+      window.localStorage.setItem(PALETTE_STORAGE_KEY, selected)
+      window.localStorage.removeItem(PALETTE_USER_STORAGE_KEY)
+    }
+    else if (userId) {
+      await savePalettePreference(userId, selected)
+      window.localStorage.setItem(PALETTE_STORAGE_KEY, selected)
+      window.localStorage.setItem(PALETTE_USER_STORAGE_KEY, userId)
+    }
     else throw new Error('No account is available to save this color scheme.')
   }
   useEffect(() => {
@@ -51,9 +56,13 @@ export default function Dashboard() {
       try {
         const saved = await loadPalettePreference(userId)
         if (!active) return
-        const selected = getPaletteId(saved)
+        const cachedPalette = window.localStorage.getItem(PALETTE_USER_STORAGE_KEY) === userId
+          ? window.localStorage.getItem(PALETTE_STORAGE_KEY)
+          : null
+        const selected = getPaletteId(saved ?? cachedPalette)
+        window.localStorage.setItem(PALETTE_STORAGE_KEY, selected)
+        window.localStorage.setItem(PALETTE_USER_STORAGE_KEY, userId)
         setPalette(selected)
-        setSavedPalette(selected)
         paletteRef.current = selected
         savedPaletteRef.current = selected
         if (!saved) {
@@ -76,8 +85,13 @@ export default function Dashboard() {
   }, [toast, userId])
 
   const choosePalette = (selected: PaletteId) => {
+    applyPalette(selected)
     setPalette(selected)
     paletteRef.current = selected
+    window.localStorage.setItem(PALETTE_STORAGE_KEY, selected)
+    if (userId) window.localStorage.setItem(PALETTE_USER_STORAGE_KEY, userId)
+    else window.localStorage.removeItem(PALETTE_USER_STORAGE_KEY)
+    void savePaletteRef.current()
   }
   const savePalette = async () => {
     if (paletteSavePromise.current) return paletteSavePromise.current
@@ -87,8 +101,7 @@ export default function Dashboard() {
         try {
           await persistPaletteRef.current(selected)
           savedPaletteRef.current = selected
-          if (active.current) setSavedPalette(selected)
-          toast('Updates saved')
+          toast('Color scheme saved')
         } catch (error) {
           toast(`Couldn’t save your color palette: ${(error as Error).message}`, 'error')
           if (paletteRef.current === selected) return
@@ -240,7 +253,6 @@ export default function Dashboard() {
                     </button>
                   ))}
                 </div>
-                <button className="btn primary sm" disabled={!paletteReady || palette === savedPalette} onClick={() => void savePalette()}>Save</button>
               </div>
             )}
           </div>

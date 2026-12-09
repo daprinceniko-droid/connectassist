@@ -4,10 +4,11 @@ import { useStore } from '../state/StoreProvider'
 import { useToast } from '../state/ToastProvider'
 import { Back, Modal } from '../components/ui'
 import PlanSvg, { type PlanHandlers } from '../components/PlanSvg'
-import { fmtShort, uid } from '../lib/dates'
+import { fmtFull, fmtShort, todayISO, uid } from '../lib/dates'
 import { ROOM_NAMES, roomLayout } from '../lib/rooms'
-import { KIND_META, PALETTE, STARTERS, clampItem, floorPlanName, itemName, newItem, snap, starterItems, statLabel } from '../lib/plan'
+import { KIND_META, PALETTE, clampItem, cloneItems, floorPlanName, floorPlansOf, itemName, newItem, snap, statLabel } from '../lib/plan'
 import { downloadFloorPlanPdf } from '../lib/pdf'
+import { lastDay } from '../lib/select'
 import type { FloorPlan, PlanItem, PlanKind } from '../types'
 
 const INK = '#0a0a0a'
@@ -43,12 +44,12 @@ function PalIcon({ kind }: { kind: PlanKind }) {
 export default function FloorPlanPage() {
   const { id } = useParams()
   const [sp] = useSearchParams()
-  const { events, presets, savePresetWithStatus, deletePresetWithStatus, patchEventWithStatus } = useStore()
+  const { events, patchEventWithStatus } = useStore()
   const toast = useToast()
   const e = events.find((x) => x.id === id)
   const eRef = useRef(e); eRef.current = e
 
-  const [floorPlans, setFloorPlans] = useState<FloorPlan[]>(() => (e?.floorPlans?.length ? e.floorPlans : e?.floorPlan ? [e.floorPlan] : [{ room: ROOM_NAMES.includes(e?.room ?? '') ? e!.room : ROOM_NAMES[0], items: [] }]).map((p, index) => ({ ...p, name: floorPlanName(p, index) })))
+  const [floorPlans, setFloorPlans] = useState<FloorPlan[]>(() => (e?.floorPlans?.length ? e.floorPlans : e?.floorPlan ? [e.floorPlan] : [{ room: ROOM_NAMES.includes(e?.room ?? '') ? e!.room : ROOM_NAMES[0], items: [] }]).map((p, index) => ({ room: p.room, name: floorPlanName(p, index), items: p.items })))
   const floorPlansRef = useRef(floorPlans); floorPlansRef.current = floorPlans
   const [planIndex, setPlanIndex] = useState(() => {
     const requestedIndex = Number(sp.get('plan') ?? 0)
@@ -61,7 +62,8 @@ export default function FloorPlanPage() {
   const [future, setFuture] = useState<FloorPlan[]>([])
   const [sel, setSel] = useState<string | null>(null)
   const [saved, setSaved] = useState<'idle' | 'dirty' | 'saved'>('idle')
-  const [modal, setModal] = useState<'preset' | 'custom' | null>(null)
+  const [modal, setModal] = useState<'reuse' | 'custom' | null>(null)
+  const [reuseQuery, setReuseQuery] = useState('')
   const dirty = useRef(false)
   const svgEl = useRef<SVGSVGElement>(null)
   const fpScrollRef = useRef<HTMLDivElement>(null)
@@ -106,7 +108,7 @@ export default function FloorPlanPage() {
     setFloorPlans(updated)
   }
   const commit = (next: FloorPlan) => { push(); updatePlan(next); dirty.current = true }
-  const edited = (items: PlanItem[]): FloorPlan => ({ ...plan, items, basedOn: undefined })
+  const edited = (items: PlanItem[]): FloorPlan => ({ ...plan, items })
   const undo = () => { if (!past.length) return; setFuture([plan, ...future]); updatePlan(past[past.length - 1]); setPast(past.slice(0, -1)); dirty.current = true; setSel(null) }
   const redo = () => { if (!future.length) return; setPast([...past, plan]); updatePlan(future[0]); setFuture(future.slice(1)); dirty.current = true; setSel(null) }
   const switchPlan = (index: number) => {
@@ -122,7 +124,8 @@ export default function FloorPlanPage() {
     const names = new Set(floorPlansRef.current.map((item, index) => floorPlanName(item, index)))
     while (names.has(`Room ${number}`)) number++
     const usedRoomTypes = new Set(floorPlansRef.current.map((item) => item.room))
-    const room = ROOM_NAMES.find((name) => !usedRoomTypes.has(name)) ?? planRef.current.room
+    const room = ROOM_NAMES.find((name) => !usedRoomTypes.has(name))
+    if (!room) return
     const newPlan = { room, name: `Room ${number}`, items: [] }
     const updated = [...floorPlansRef.current, newPlan]
     floorPlansRef.current = updated
@@ -184,15 +187,24 @@ export default function FloorPlanPage() {
     const c = { ...selected, id: uid(), x: selected.x + 40, y: selected.y + 40 }
     commit(edited([...plan.items, clampItem(c, room)])); setSel(c.id)
   }
-  const applyPreset = (name: string, items: PlanItem[]) => {
-    const exceededKind = firstKindOverLimit(items)
+  const importPreviousPlan = (source: FloorPlan) => {
+    const exceededKind = firstKindOverLimit(source.items)
     if (exceededKind) {
-      toast(`This preset exceeds the limit of ${MAX_ITEMS_PER_KIND} ${KIND_META[exceededKind].name.toLowerCase()} items per room`)
+      toast(`This floor plan exceeds the limit of ${MAX_ITEMS_PER_KIND} ${KIND_META[exceededKind].name.toLowerCase()} items per room`)
       return
     }
-    commit({ ...plan, items: items.map((i) => ({ ...i, id: uid() })), basedOn: name }); setSel(null)
+    if (floorPlansRef.current.some((item, index) => index !== planIndex && item.room === source.room)) {
+      toast(`${source.room} is already assigned to another room in this event`)
+      return
+    }
+    commit({ ...plan, room: source.room, items: cloneItems(source.items) })
+    setSel(null)
+    setModal(null)
   }
-  const changeRoom = (r: string) => commit({ ...plan, room: r, items: [], basedOn: undefined })
+  const changeRoom = (r: string) => {
+    if (r === plan.room || floorPlansRef.current.some((item, index) => index !== planIndex && item.room === r)) return
+    commit({ ...plan, room: r, items: [] })
+  }
 
   const toSvg = (ev: { clientX: number; clientY: number }) => {
     const svg = svgEl.current!, pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY
@@ -207,7 +219,7 @@ export default function FloorPlanPage() {
       if (nx === cur.x && ny === cur.y) return
       if (!d.moved) { push(); d.moved = true }
       dirty.current = true
-      updatePlan({ ...planRef.current, basedOn: undefined, items: planRef.current.items.map((i) => (i.id === it.id ? clampItem({ ...i, x: nx, y: ny }, room) : i)) })
+      updatePlan({ ...planRef.current, items: planRef.current.items.map((i) => (i.id === it.id ? clampItem({ ...i, x: nx, y: ny }, room) : i)) })
     },
     up: () => { drag.current = null },
     rotateDown: (ev, it) => {
@@ -232,7 +244,7 @@ export default function FloorPlanPage() {
       if (rot === current.rot) return
       if (!rotation.moved) { push(); rotation.moved = true }
       dirty.current = true
-      updatePlan({ ...planRef.current, basedOn: undefined, items: planRef.current.items.map((item) => item.id === it.id ? { ...item, rot } : item) })
+      updatePlan({ ...planRef.current, items: planRef.current.items.map((item) => item.id === it.id ? { ...item, rot } : item) })
     },
     rotateUp: () => { rotationDrag.current = null },
     focus: (it) => setSel(it.id),
@@ -255,8 +267,20 @@ export default function FloorPlanPage() {
     const p = toSvg(ev); add(k, snap(p.x), snap(p.y))
   }
 
-  const starters = useMemo(() => STARTERS.map((n) => ({ name: n, items: starterItems(plan.room, n) })), [plan.room])
-  const mine = presets.filter((p) => p.room === plan.room)
+  const today = todayISO()
+  const previousPlans = useMemo(() => events
+    .filter((event) => event.id !== id && lastDay(event) < today)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map((event) => ({ event, plans: floorPlansOf(event) }))
+    .filter(({ plans }) => plans.length > 0), [events, id, today])
+  const matchingPreviousPlans = useMemo(() => {
+    const term = reuseQuery.trim().toLowerCase()
+    return previousPlans.filter(({ event, plans }) => !term || [
+      event.name, event.type, event.room,
+      ...plans.map((item, index) => `${floorPlanName(item, index)} ${item.room}`),
+    ].some((value) => value.toLowerCase().includes(term)))
+  }, [previousPlans, reuseQuery])
+  const availableRoomNames = ROOM_NAMES.filter((name) => !floorPlans.some((item) => item.room === name))
 
   const back = sp.get('back')
   const backTo = !e ? '/gallery' : back === 'rundown' ? `/events/${e.id}/rundown` : back === 'home' ? '/' : `/events/${e.id}`
@@ -277,7 +301,7 @@ export default function FloorPlanPage() {
         <div className="actions">
           <span className={`pill ${saved === 'dirty' ? 'dark' : ''}`} style={{ alignSelf: 'center' }} aria-live="polite">{status}</span>
           <button className="btn primary" disabled={saved === 'saved' || (saved === 'idle' && hasSavedPlans)} onClick={() => void flush(true)}>Save</button>
-          <button className="btn" onClick={() => setModal('preset')}>Save as preset</button>
+          <button className="btn" onClick={() => { setReuseQuery(''); setModal('reuse') }}>Reuse previous floor plan</button>
           <button className="btn" onClick={async () => { await downloadFloorPlanPdf(e.name, e.date, plan); toast('PDF exported') }}>Export PDF</button>
         </div>
       </div>
@@ -298,10 +322,10 @@ export default function FloorPlanPage() {
             <div className="room-selector-group">
               <select className="select" style={{ width: 'auto', borderRadius: 20, padding: '10px 40px 10px 18px', fontWeight: 500 }} aria-label="Floor plan room" value={planIndex} onChange={(ev) => switchPlan(Number(ev.target.value))}>
                 {floorPlans.map((item, index) => <option key={`${item.name}-${index}`} value={index}>{floorPlanName(item, index)}</option>)}</select>
-              <button className="btn sm" onClick={addRoomPlan}>+ Add room</button>
+              <button className="btn sm" disabled={availableRoomNames.length === 0} onClick={addRoomPlan}>+ Add room</button>
             </div>
             <select className="select" style={{ width: 'auto', borderRadius: 20, padding: '10px 40px 10px 18px', fontWeight: 500 }} aria-label="Room layout" value={plan.room} onChange={(ev) => changeRoom(ev.target.value)}>
-              {[...new Set([...ROOM_NAMES, plan.room])].map((r) => <option key={r}>{r}</option>)}</select>
+              {[...new Set([...ROOM_NAMES, plan.room])].map((r) => <option key={r} disabled={r !== plan.room && floorPlans.some((item, index) => index !== planIndex && item.room === r)}>{r}</option>)}</select>
             {floorPlans.length > 1 && <button className="btn sm" onClick={removeRoomPlan}>Remove room</button>}
           </div>
           <div ref={fpScrollRef} className="fp-scroll" onDragOver={(ev) => ev.preventDefault()} onDrop={onDrop}>
@@ -314,22 +338,6 @@ export default function FloorPlanPage() {
         </section>
 
         <div className="stack">
-          <section className="card dark" aria-label="Presets" style={{ padding: 24 }}>
-            <h3 style={{ margin: 0, fontSize: 24 }}>Presets</h3>
-            <p style={{ color: 'var(--main-foreground)', fontSize: 14, margin: '4px 0 14px' }}>Start from a saved layout</p>
-            <div className="preset-list">
-              {starters.map((s) => (
-                <button key={s.name} className={`preset ${plan.basedOn === s.name ? 'on' : ''}`} aria-pressed={plan.basedOn === s.name} onClick={() => applyPreset(s.name, s.items)}>
-                  <span>{s.name}</span><small>{s.name === 'Blank' ? 'empty' : statLabel(s.items).split(' · ')[0]}</small></button>))}
-              {mine.map((p) => (
-                <div key={p.id} className="preset-wrap">
-                  <button className={`preset ${plan.basedOn === p.name ? 'on' : ''}`} aria-pressed={plan.basedOn === p.name} onClick={() => applyPreset(p.name, p.items)}>
-                    <span>{p.name}</span><small>{statLabel(p.items).split(' · ')[0]}</small></button>
-                  <button className="x" aria-label={`Delete preset ${p.name}`} onClick={async () => { if (await deletePresetWithStatus(p.id)) toast('Preset deleted') }}>×</button>
-                </div>))}
-            </div>
-          </section>
-
           <section className="card" aria-label="Selected element" style={{ padding: 24 }}>
             <span className="eyebrow">Selected</span>
             {!selected ? <p className="empty-note" style={{ marginTop: 10 }}>Click an element on the plan. Arrow keys nudge it, Delete removes it.</p> : (
@@ -350,25 +358,36 @@ export default function FloorPlanPage() {
         </div>
       </div>
 
-      {modal === 'preset' && <SavePreset defaultName={plan.basedOn && !STARTERS.includes(plan.basedOn as never) ? plan.basedOn : ''} room={plan.room} onClose={() => setModal(null)}
-        onSave={async (name) => {
-          const ex = mine.find((p) => p.name.toLowerCase() === name.toLowerCase())
-          const saved = await savePresetWithStatus({ id: ex?.id ?? uid(), name, room: plan.room, items: plan.items, createdAt: ex?.createdAt ?? new Date().toISOString() })
-          if (saved) { updatePlan({ ...plan, basedOn: name }); dirty.current = true; setSaved('dirty'); setModal(null) } }} />}
+      {modal === 'reuse' && <Modal title="Reuse a previous floor plan" lead="Choose a completed event and a room layout to copy into this floor plan." className="reuse-floorplan-modal" onClose={() => setModal(null)}>
+        <div className="field reuse-floorplan-search">
+          <label htmlFor="reuse-floorplan-search">Search previous events</label>
+          <input id="reuse-floorplan-search" className="input" value={reuseQuery} onChange={(ev) => setReuseQuery(ev.target.value)} placeholder="Search by event, room or layout…" />
+        </div>
+        {matchingPreviousPlans.length > 0 ? <div className="reuse-floorplan-events">
+          {matchingPreviousPlans.map(({ event, plans }) => (
+            <section className="reuse-floorplan-event" key={event.id}>
+              <div className="reuse-floorplan-event-head">
+                <h3>{event.name}</h3>
+                <small>{fmtFull(event.date)} · {event.type}</small>
+              </div>
+              <div className="reuse-floorplan-options">
+                {plans.map((source, index) => {
+                  const roomInUse = floorPlans.some((item, itemIndex) => itemIndex !== planIndex && item.room === source.room)
+                  return <button type="button" className="reuse-floorplan-option" key={`${event.id}-${index}`} disabled={roomInUse} title={roomInUse ? `${source.room} is already assigned to another room` : undefined} onClick={() => importPreviousPlan(source)}>
+                    <span><b>{floorPlanName(source, index)}</b><small>{source.room} · {statLabel(source.items).split(' · ')[0]}</small></span>
+                    <b>{roomInUse ? 'Room in use' : 'Import'}</b>
+                  </button>
+                })}
+              </div>
+            </section>
+          ))}
+        </div> : <p className="empty-note reuse-floorplan-empty">{previousPlans.length ? 'No previous floor plans match your search.' : 'No completed events have a floor plan yet.'}</p>}
+      </Modal>}
       {modal === 'custom' && <CustomEl onClose={() => setModal(null)} onAdd={(label, w, h) => { if (add('custom', undefined, undefined, { label, w, h })) setModal(null) }} />}
     </div>
   )
 }
 
-function SavePreset({ defaultName, room, onSave, onClose }: { defaultName: string; room: string; onSave: (n: string) => void; onClose: () => void }) {
-  const [n, setN] = useState(defaultName)
-  return (
-    <Modal title="Save as preset" lead={`Reuse this layout for future events in ${room}.`} onClose={onClose}>
-      <div className="field"><label htmlFor="pn">Preset name</label><input id="pn" className="input" placeholder="e.g. Pawl’s cabaret" value={n} onChange={(ev) => setN(ev.target.value)} onKeyDown={(ev) => ev.key === 'Enter' && n.trim() && onSave(n.trim())} /></div>
-      <div className="foot"><button className="btn outline" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!n.trim()} onClick={() => onSave(n.trim())}>Save preset</button></div>
-    </Modal>
-  )
-}
 function CustomEl({ onAdd, onClose }: { onAdd: (l: string, w: number, h: number) => void; onClose: () => void }) {
   const [l, setL] = useState(''), [w, setW] = useState('2'), [h, setH] = useState('1')
   const ok = l.trim() && Number(w) > 0 && Number(h) > 0

@@ -33,15 +33,15 @@ export function nextDates(anchor: string, rule: Repeat, after: string, n: number
 }
 
 /**
- * A fresh copy of `src` on another date: same room, vendors, timeline, floor plan, food & beverage and notes,
- * but nothing that belongs to one specific night (guest counts, rating, reflection, staff, share link, to-do ticks, cover photo).
+ * A fresh copy of `src` on another date: shared event details and cover photo carry over,
+ * while guest counts, rating, reflection, staff, share link and to-do ticks belong to each night.
  */
 export function cloneOccurrence(src: EventRec, date: string, seriesId: string, repeat: Repeat): EventRec {
   const off = daysBetween(src.date, date)
   return {
     ...src,
     id: uid(), date, endDate: src.endDate ? addDays(src.endDate, off) : null,
-    actualGuests: null, rating: null, reflection: '', staffCount: null, shareToken: null, coverUrl: null, isSample: false,
+    actualGuests: null, rating: null, reflection: '', staffCount: null, shareToken: null, isSample: false,
     schedule: src.schedule.map((s) => ({ ...s, id: uid() })),
     todos: src.todos.map((t) => ({ ...t, id: uid(), done: false })),
     floorPlan: src.floorPlan ? clonePlan(src.floorPlan) : null,

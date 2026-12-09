@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CONTACT_CATEGORIES, type Contact, type EventRec, type Preset } from '../types'
+import { CONTACT_CATEGORIES, type Contact, type EventRec } from '../types'
 import { db } from '../data/db'
 import { buildSample } from '../data/sample'
 import { newShareToken } from '../lib/dates'
@@ -11,11 +11,7 @@ interface Store {
   events: EventRec[]
   contacts: Contact[]
   contactCategories: string[]
-  presets: Preset[]
   addContactCategory: (name: string) => Promise<void>
-  savePreset: (p: Preset) => Promise<void>
-  savePresetWithStatus: (p: Preset) => Promise<boolean>
-  deletePreset: (id: string) => Promise<void>
   hasSample: boolean
   saveEvent: (e: EventRec) => Promise<void>
   saveEventWithStatus: (e: EventRec) => Promise<boolean>
@@ -31,7 +27,6 @@ interface Store {
   saveContactWithStatus: (c: Contact) => Promise<boolean>
   deleteContact: (id: string) => Promise<void>
   deleteContactWithStatus: (id: string) => Promise<boolean>
-  deletePresetWithStatus: (id: string) => Promise<boolean>
   ensureShareToken: (id: string) => Promise<string>
   stopSharing: (id: string) => Promise<void>
   loadSample: () => Promise<void>
@@ -47,13 +42,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [events, setEvents] = useState<EventRec[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
   const [contactCategories, setContactCategories] = useState<string[]>([])
-  const [presets, setPresets] = useState<Preset[]>([])
   const ev = useRef(events); ev.current = events
 
   const reload = useCallback(async () => {
     try {
       const d = await db.loadAll()
-      setEvents(d.events); setContacts(d.contacts); setContactCategories(d.contactCategories); setPresets(d.presets)
+      setEvents(d.events); setContacts(d.contacts); setContactCategories(d.contactCategories)
     } catch (e) {
       toast(`Couldn’t load your data: ${(e as Error).message}`, 'error')
     } finally { setLoading(false) }
@@ -67,7 +61,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setEvents([])
       setContacts([])
       setContactCategories([])
-      setPresets([])
       setLoading(false)
     }
   }, [user, teamStatus, reload])
@@ -139,11 +132,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }, () => db.deleteContact(id), null)
   const deleteContact = async (id: string) => { await deleteContactWithStatus(id) }
 
-  const savePreset = (p: Preset) => run(() => setPresets((l) => upsert(l, p)), () => db.savePreset(p))
-  const savePresetWithStatus = (p: Preset) => runWithStatus(() => setPresets((l) => upsert(l, p)), () => db.savePreset(p))
-  const deletePresetWithStatus = (id: string) => runWithStatus(() => setPresets((l) => l.filter((p) => p.id !== id)), () => db.deletePreset(id), null)
-  const deletePreset = async (id: string) => { await deletePresetWithStatus(id) }
-
   const ensureShareToken = async (id: string) => {
     const cur = ev.current.find((e) => e.id === id)
     if (!cur) throw new Error('Event not found')
@@ -168,7 +156,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const hasSample = events.some((e) => e.isSample) || contacts.some((c) => c.isSample)
   return (
-    <Ctx.Provider value={{ loading, events, contacts, contactCategories, presets, addContactCategory, savePreset, savePresetWithStatus, deletePreset, deletePresetWithStatus, hasSample, saveEvent, saveEventWithStatus, saveEventsWithStatus, saveEvents, patchEvent, patchEventWithStatus, deleteEvent, deleteEventWithStatus, deleteEvents, deleteEventsWithStatus, saveContact, saveContactWithStatus, deleteContact, deleteContactWithStatus, ensureShareToken, stopSharing, loadSample, removeSample }}>
+    <Ctx.Provider value={{ loading, events, contacts, contactCategories, addContactCategory, hasSample, saveEvent, saveEventWithStatus, saveEventsWithStatus, saveEvents, patchEvent, patchEventWithStatus, deleteEvent, deleteEventWithStatus, deleteEvents, deleteEventsWithStatus, saveContact, saveContactWithStatus, deleteContact, deleteContactWithStatus, ensureShareToken, stopSharing, loadSample, removeSample }}>
       {children}
     </Ctx.Provider>
   )

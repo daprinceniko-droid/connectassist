@@ -1,4 +1,5 @@
 export const PALETTE_STORAGE_KEY = 'connectassist-palette'
+export const PALETTE_USER_STORAGE_KEY = 'connectassist-palette-user'
 
 export const PALETTES = [
   { id: '0', name: 'Palette 0 · Default', colors: ['#0a0a0a', '#f3f3f3', '#fff'], foreground: '#fff' },
