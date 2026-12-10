@@ -18,13 +18,11 @@ export const PALETTE: PlanKind[] = ['round', 'long', 'sofa', 'stage', 'bar', 'pl
 export const snap = (v: number) => Math.round(v / 10) * 10
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
-export function newItem(kind: PlanKind, x: number, y: number, o: Partial<PlanItem> = {}, sizeScale = 1): PlanItem {
+export function newItem(kind: PlanKind, x: number, y: number, o: Partial<PlanItem> = {}): PlanItem {
   const m = KIND_META[kind]
   const it: PlanItem = { id: uid(), kind, x, y, w: m.w, h: m.h, rot: 0, ...o }
   if (m.seats !== undefined && o.seats === undefined) it.seats = m.seats
   if (kind === 'seating') { it.cols = o.cols ?? 5; it.rows = o.rows ?? 8; it.w = it.cols * 50; it.h = it.rows * 50 }
-  it.w = Math.round(it.w * sizeScale)
-  it.h = Math.round(it.h * sizeScale)
   return it
 }
 export const seatsOf = (i: PlanItem) => (i.kind === 'seating' ? (i.cols ?? 0) * (i.rows ?? 0) : i.seats ?? 0)
@@ -49,6 +47,24 @@ export const floorPlansOf = (event: Pick<EventRec, 'floorPlan' | 'floorPlans'>):
   event.floorPlans?.length ? event.floorPlans : event.floorPlan ? [event.floorPlan] : []
 export const floorPlanName = (plan: FloorPlan, index: number) => plan.name ?? `Room ${index + 1}`
 export const clonePlan = (p: FloorPlan): FloorPlan => ({ ...p, items: cloneItems(p.items) })
+export const WINTERGARDEN_GEOMETRY_VERSION = 4
+export function normalizeFloorPlanGeometry(plan: FloorPlan): FloorPlan {
+  if (plan.room !== 'Wintergarden' || (plan.geometryVersion ?? 0) >= WINTERGARDEN_GEOMETRY_VERSION) return plan
+  const sourceVersion = plan.geometryVersion ?? 0
+  const sourceSize = sourceVersion >= 3
+    ? { w: 2400, h: 951 }
+    : sourceVersion === 2 ? { w: 2600, h: 2311 } : { w: 3000, h: 2667 }
+  return {
+    ...plan,
+    geometryVersion: WINTERGARDEN_GEOMETRY_VERSION,
+    items: plan.items.map((item) => ({
+      ...item,
+      x: Math.round(item.x * 800 / sourceSize.w),
+      y: Math.round(item.y * 700 / sourceSize.h),
+      ...(sourceVersion < 2 ? { w: Math.round(item.w / 1.15), h: Math.round(item.h / 1.15) } : {}),
+    })),
+  }
+}
 
 /* ---------- sample starter layouts, generated to fit each room ---------- */
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -112,12 +128,11 @@ function theatre(reg: Box, avoid: Box[]): PlanItem[] {
 }
 
 export const STARTERS = ['Cabaret', 'Theatre', 'Lounge party', 'Blank'] as const
-const scaleItems = (items: PlanItem[], scale: number) => scale === 1 ? items : items.map((item) => ({ ...item, w: Math.round(item.w * scale), h: Math.round(item.h * scale) }))
 export function starterItems(roomName: string, name: string): PlanItem[] {
-  const room = roomLayout(roomName), { stage, reg, long } = stageAndRegion(room), avoid = avoidBoxes(room), sizeScale = room.itemScale ?? 1
+  const room = roomLayout(roomName), { stage, reg, long } = stageAndRegion(room), avoid = avoidBoxes(room)
   if (name === 'Blank') return []
-  if (name === 'Cabaret') return scaleItems([stage, ...fillGrid(reg, KIND_META.round.w, KIND_META.round.h, 60, 60, 5, 3, avoid, (x, y) => newItem('round', x, y))], sizeScale)
-  if (name === 'Theatre') return scaleItems([stage, ...theatre(reg, avoid)], sizeScale)
+  if (name === 'Cabaret') return [stage, ...fillGrid(reg, KIND_META.round.w, KIND_META.round.h, 60, 60, 5, 3, avoid, (x, y) => newItem('round', x, y))]
+  if (name === 'Theatre') return [stage, ...theatre(reg, avoid)]
   // Lounge party: DJ stage, a bar on a free wall, sofas on one side, small high tables on the other
   const out: PlanItem[] = [stage]
   const free = (it: PlanItem) => !avoid.some((a) => hit(a, boxOf(it.x, it.y, it.w, it.h)))
@@ -133,6 +148,9 @@ export function starterItems(roomName: string, name: string): PlanItem[] {
     out.push(...fillGrid({ ...r, x1: r.x0 + rw * 0.5 }, 180, 60, 80, 70, 2, 3, avoid, (x, y) => newItem('sofa', x, y)))
     out.push(...fillGrid({ ...r, x0: r.x0 + rw * 0.55 }, 90, 90, 70, 70, 3, 3, avoid, (x, y) => newItem('round', x, y, { w: 90, h: 90, seats: 4 })))
   } else out.push(...fillGrid(r, 180, 60, 120, 60, 4, 2, avoid, (x, y) => newItem('sofa', x, y)))
-  return scaleItems(out, sizeScale)
+  return out
 }
-export const starterPlan = (room: string, name: string): FloorPlan => ({ room, items: starterItems(room, name) })
+export const starterPlan = (room: string, name: string): FloorPlan => ({
+  room, items: starterItems(room, name),
+  ...(room === 'Wintergarden' ? { geometryVersion: WINTERGARDEN_GEOMETRY_VERSION } : {}),
+})

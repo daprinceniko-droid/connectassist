@@ -6,7 +6,7 @@ import { Back, Modal } from '../components/ui'
 import PlanSvg, { type PlanHandlers } from '../components/PlanSvg'
 import { fmtFull, fmtShort, todayISO, uid } from '../lib/dates'
 import { ROOM_NAMES, roomLayout } from '../lib/rooms'
-import { KIND_META, PALETTE, clampItem, cloneItems, floorPlanName, floorPlansOf, itemName, newItem, snap, statLabel } from '../lib/plan'
+import { KIND_META, PALETTE, WINTERGARDEN_GEOMETRY_VERSION, clampItem, cloneItems, floorPlanName, floorPlansOf, itemName, newItem, normalizeFloorPlanGeometry, snap, statLabel } from '../lib/plan'
 import { downloadFloorPlanPdf } from '../lib/pdf'
 import { lastDay } from '../lib/select'
 import type { FloorPlan, PlanItem, PlanKind } from '../types'
@@ -49,7 +49,15 @@ export default function FloorPlanPage() {
   const e = events.find((x) => x.id === id)
   const eRef = useRef(e); eRef.current = e
 
-  const [floorPlans, setFloorPlans] = useState<FloorPlan[]>(() => (e?.floorPlans?.length ? e.floorPlans : e?.floorPlan ? [e.floorPlan] : [{ room: ROOM_NAMES.includes(e?.room ?? '') ? e!.room : ROOM_NAMES[0], items: [] }]).map((p, index) => ({ room: p.room, name: floorPlanName(p, index), items: p.items })))
+  const wintergardenMigrated = useRef(false)
+  const [floorPlans, setFloorPlans] = useState<FloorPlan[]>(() => {
+    const source = e?.floorPlans?.length ? e.floorPlans : e?.floorPlan ? [e.floorPlan] : [{ room: ROOM_NAMES.includes(e?.room ?? '') ? e!.room : ROOM_NAMES[0], items: [] }]
+    return source.map((p, index) => {
+      const normalized = normalizeFloorPlanGeometry(p)
+      if (normalized !== p) wintergardenMigrated.current = true
+      return { ...normalized, name: floorPlanName(normalized, index), items: normalized.items }
+    })
+  })
   const floorPlansRef = useRef(floorPlans); floorPlansRef.current = floorPlans
   const [planIndex, setPlanIndex] = useState(() => {
     const requestedIndex = Number(sp.get('plan') ?? 0)
@@ -61,10 +69,10 @@ export default function FloorPlanPage() {
   const [past, setPast] = useState<FloorPlan[]>([])
   const [future, setFuture] = useState<FloorPlan[]>([])
   const [sel, setSel] = useState<string | null>(null)
-  const [saved, setSaved] = useState<'idle' | 'dirty' | 'saved'>('idle')
+  const [saved, setSaved] = useState<'idle' | 'dirty' | 'saved'>(() => wintergardenMigrated.current ? 'dirty' : 'idle')
   const [modal, setModal] = useState<'reuse' | 'custom' | null>(null)
   const [reuseQuery, setReuseQuery] = useState('')
-  const dirty = useRef(false)
+  const dirty = useRef(wintergardenMigrated.current)
   const svgEl = useRef<SVGSVGElement>(null)
   const fpScrollRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null)
@@ -126,7 +134,10 @@ export default function FloorPlanPage() {
     const usedRoomTypes = new Set(floorPlansRef.current.map((item) => item.room))
     const room = ROOM_NAMES.find((name) => !usedRoomTypes.has(name))
     if (!room) return
-    const newPlan = { room, name: `Room ${number}`, items: [] }
+    const newPlan: FloorPlan = {
+      room, name: `Room ${number}`, items: [],
+      ...(room === 'Wintergarden' ? { geometryVersion: WINTERGARDEN_GEOMETRY_VERSION } : {}),
+    }
     const updated = [...floorPlansRef.current, newPlan]
     floorPlansRef.current = updated
     planIndexRef.current = updated.length - 1
@@ -153,7 +164,9 @@ export default function FloorPlanPage() {
       return false
     }
     const n = plan.items.length % 6
-    const it = newItem(kind, snap(x ?? room.w / 2) + (x === undefined ? n * 20 : 0), snap(y ?? room.h / 2) + (y === undefined ? n * 20 : 0), o, room.itemScale ?? 1)
+    const px = x === undefined ? snap(room.w / 2) + n * 20 : x
+    const py = y === undefined ? snap(room.h / 2) + n * 20 : y
+    const it = newItem(kind, px, py, o)
     commit(edited([...plan.items, clampItem(it, room)])); setSel(it.id)
     return true
   }
@@ -197,13 +210,14 @@ export default function FloorPlanPage() {
       toast(`${source.room} is already assigned to another room in this event`)
       return
     }
-    commit({ ...plan, room: source.room, items: cloneItems(source.items) })
+    const normalized = normalizeFloorPlanGeometry(source)
+    commit({ ...plan, room: normalized.room, items: cloneItems(normalized.items), geometryVersion: normalized.geometryVersion })
     setSel(null)
     setModal(null)
   }
   const changeRoom = (r: string) => {
     if (r === plan.room || floorPlansRef.current.some((item, index) => index !== planIndex && item.room === r)) return
-    commit({ ...plan, room: r, items: [] })
+    commit({ ...plan, room: r, items: [], geometryVersion: r === 'Wintergarden' ? WINTERGARDEN_GEOMETRY_VERSION : undefined })
   }
 
   const toSvg = (ev: { clientX: number; clientY: number }) => {
@@ -214,7 +228,7 @@ export default function FloorPlanPage() {
     down: (ev, it) => { ev.stopPropagation(); setSel(it.id); const p = toSvg(ev); drag.current = { id: it.id, dx: it.x - p.x, dy: it.y - p.y, moved: false }; ev.currentTarget.setPointerCapture(ev.pointerId) },
     move: (ev: RPE<SVGGElement>, it) => {
       const d = drag.current; if (!d || d.id !== it.id) return
-      const p = toSvg(ev), nx = snap(p.x + d.dx), ny = snap(p.y + d.dy)
+      const p = toSvg(ev), nx = p.x + d.dx, ny = p.y + d.dy
       const cur = planRef.current.items.find((i) => i.id === it.id)!
       if (nx === cur.x && ny === cur.y) return
       if (!d.moved) { push(); d.moved = true }
@@ -264,14 +278,14 @@ export default function FloorPlanPage() {
   const onDrop = (ev: DragEvent) => {
     ev.preventDefault(); const k = ev.dataTransfer.getData('text/plain') as PlanKind
     if (!(k in KIND_META)) return
-    const p = toSvg(ev); add(k, snap(p.x), snap(p.y))
+    const p = toSvg(ev); add(k, p.x, p.y)
   }
 
   const today = todayISO()
   const previousPlans = useMemo(() => events
     .filter((event) => event.id !== id && lastDay(event) < today)
     .sort((a, b) => b.date.localeCompare(a.date))
-    .map((event) => ({ event, plans: floorPlansOf(event) }))
+    .map((event) => ({ event, plans: floorPlansOf(event).filter((plan) => ROOM_NAMES.includes(plan.room)) }))
     .filter(({ plans }) => plans.length > 0), [events, id, today])
   const matchingPreviousPlans = useMemo(() => {
     const term = reuseQuery.trim().toLowerCase()
@@ -325,7 +339,8 @@ export default function FloorPlanPage() {
               <button className="btn sm" disabled={availableRoomNames.length === 0} onClick={addRoomPlan}>+ Add room</button>
             </div>
             <select className="select" style={{ width: 'auto', borderRadius: 20, padding: '10px 40px 10px 18px', fontWeight: 500 }} aria-label="Room layout" value={plan.room} onChange={(ev) => changeRoom(ev.target.value)}>
-              {[...new Set([...ROOM_NAMES, plan.room])].map((r) => <option key={r} disabled={r !== plan.room && floorPlans.some((item, index) => index !== planIndex && item.room === r)}>{r}</option>)}</select>
+              {ROOM_NAMES.map((r) => <option key={r} value={r} disabled={r !== plan.room && floorPlans.some((item, index) => index !== planIndex && item.room === r)}>{r}</option>)}
+              {!ROOM_NAMES.includes(plan.room) && <option value={plan.room} disabled>{plan.room} (archived)</option>}</select>
             {floorPlans.length > 1 && <button className="btn sm" onClick={removeRoomPlan}>Remove room</button>}
           </div>
           <div ref={fpScrollRef} className="fp-scroll" onDragOver={(ev) => ev.preventDefault()} onDrop={onDrop}>

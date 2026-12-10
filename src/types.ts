@@ -91,4 +91,4 @@ export interface PlanItem {
   id: string; kind: PlanKind; x: number; y: number; w: number; h: number; rot: number
   seats?: number; cols?: number; rows?: number; label?: string
 }
-export interface FloorPlan { room: string; name?: string; items: PlanItem[] }
+export interface FloorPlan { room: string; name?: string; items: PlanItem[]; geometryVersion?: number }

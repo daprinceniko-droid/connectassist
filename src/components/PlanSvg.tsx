@@ -1,7 +1,7 @@
 import type { PointerEvent as RPE, Ref, SVGProps } from 'react'
 import type { FloorPlan, PlanItem } from '../types'
 import { roomLayout, type Fixed } from '../lib/rooms'
-import { canvasLabel, itemName } from '../lib/plan'
+import { canvasLabel, itemName, normalizeFloorPlanGeometry } from '../lib/plan'
 
 export interface PlanHandlers {
   down: (e: RPE<SVGGElement>, it: PlanItem) => void
@@ -41,7 +41,7 @@ function Entrance({ f }: { f: Fixed }) {
   return (
     <g style={{ pointerEvents: 'none' }}>
       <rect x={f.x} y={f.y} width={f.w} height={f.h} fill="#fff" />
-      <text x={cap[1]} y={cap[2]} textAnchor={cap[3]} dominantBaseline="central" fontSize={22} fill="#444">{cap[0]}</text>
+      {f.label && <text x={cap[1]} y={cap[2]} textAnchor={cap[3]} dominantBaseline="central" fontSize={22} fill="#444">{cap[0]}</text>}
     </g>
   )
 }
@@ -77,12 +77,13 @@ export default function PlanSvg({ plan, selected, handlers, svgRef, onBackground
   plan: FloorPlan; selected?: string | null; handlers?: PlanHandlers; svgRef?: Ref<SVGSVGElement>
   onBackground?: () => void; svgProps?: SVGProps<SVGSVGElement>; className?: string
 }) {
-  const room = roomLayout(plan.room), P = 40
+  const displayPlan = normalizeFloorPlanGeometry(plan)
+  const room = roomLayout(displayPlan.room), P = 40
   const nums = new Map<string, number>()
-  plan.items.filter((i) => i.kind === 'round').forEach((i, n) => nums.set(i.id, n + 1))
+  displayPlan.items.filter((i) => i.kind === 'round').forEach((i, n) => nums.set(i.id, n + 1))
   return (
     <svg ref={svgRef} className={className} viewBox={`${-P} ${-P} ${room.w + 2 * P} ${room.h + 2 * P}`} role="img"
-      aria-label={`Floor plan of ${plan.room} with ${plan.items.length} elements`} style={{ display: 'block', width: '100%', height: 'auto', touchAction: handlers ? 'none' : undefined, userSelect: 'none' }}
+      aria-label={`Floor plan of ${displayPlan.room} with ${displayPlan.items.length} elements`} style={{ display: 'block', width: '100%', height: 'auto', touchAction: handlers ? 'none' : undefined, userSelect: 'none' }}
       fontFamily="Inter Variable, Inter, system-ui, sans-serif" onPointerDown={onBackground} {...svgProps}>
       {room.secondaryAreas?.map((area, i) => (
         <rect key={i} x={area.x} y={area.y} width={area.w} height={area.h} fill="#fff" />
@@ -95,14 +96,14 @@ export default function PlanSvg({ plan, selected, handlers, svgRef, onBackground
       ))}
       {room.fixed.filter((f) => f.kind !== 'entrance').map((f) => <Fixture key={f.id} f={f} />)}
       {room.fixed.filter((f) => f.kind === 'entrance').map((f) => <Entrance key={f.id} f={f} />)}
-      {plan.items.map((it) => {
+      {displayPlan.items.map((it) => {
         const sel = selected === it.id
         const handleY = -Math.max(it.h, 10) / 2 - 36
         return (
-          <g key={it.id} transform={`translate(${it.x} ${it.y}) rotate(${it.rot})`} style={{ cursor: handlers ? 'grab' : undefined, outline: 'none' }}
+          <g key={it.id} transform={`translate(${it.x} ${it.y}) rotate(${it.rot}) scale(${room.itemVisualScale ?? 1})`} style={{ cursor: handlers ? 'grab' : undefined, outline: 'none' }}
             data-item-id={it.id}
             {...(handlers ? {
-              tabIndex: 0, role: 'button', 'aria-label': `${itemName(it, plan.items)}${sel ? ' (selected)' : ''}`, 'aria-pressed': sel,
+              tabIndex: 0, role: 'button', 'aria-label': `${itemName(it, displayPlan.items)}${sel ? ' (selected)' : ''}`, 'aria-pressed': sel,
               onPointerDown: (e: RPE<SVGGElement>) => handlers.down(e, it), onPointerMove: (e: RPE<SVGGElement>) => handlers.move(e, it),
               onPointerUp: (e: RPE<SVGGElement>) => handlers.up(e, it), onFocus: () => handlers.focus(it),
             } : { style: { pointerEvents: 'none' } })}>

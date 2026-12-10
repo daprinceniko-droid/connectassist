@@ -8,14 +8,13 @@ export interface Fixed { id: string; label: string; kind: 'pillar' | 'storage' |
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface RoomLayout {
   name: string; w: number; h: number; fixed: Fixed[]
+  itemVisualScale?: number
   /** Walls of a non-rectangular room (corners in order). Without it the room is the w x h rectangle. */
   outline?: [number, number][]
   /** Lighter wall segments adjoining the main room outline. */
   secondaryWalls?: [number, number, number, number][]
   /** Additional usable floor areas outside the main outline. */
   secondaryAreas?: Rect[]
-  /** Multiplier for furniture sizes in unusually large rooms. */
-  itemScale?: number
   /** Parts of the w x h box that are outside the room (used so sample layouts never place furniture there). */
   voids?: Rect[]
   /** Where sample starter layouts place furniture when the default arrangement doesn't suit. */
@@ -23,8 +22,8 @@ export interface RoomLayout {
 }
 
 const T = 30 // thickness of the wall gap drawn for an entrance
-const entrance = (W: number, H: number, side: Side, at: number, len: number): Fixed => {
-  const base = { id: `ent-${side}-${at}`, label: 'Entrance', kind: 'entrance' as const, side }
+const entrance = (W: number, H: number, side: Side, at: number, len: number, label = 'Entrance'): Fixed => {
+  const base = { id: `ent-${side}-${at}`, label, kind: 'entrance' as const, side }
   if (side === 'bottom') return { ...base, x: at - len / 2, y: H - T / 2, w: len, h: T }
   if (side === 'top') return { ...base, x: at - len / 2, y: -T / 2, w: len, h: T }
   if (side === 'left') return { ...base, x: -T / 2, y: at - len / 2, w: T, h: len }
@@ -103,16 +102,17 @@ export const ROOM_LAYOUTS: RoomLayout[] = [
       fx('machines-right', 'Machines', 1307, 435, 300, 153),
     ],
   },
-  { // sketch: large rectangular wintergarden, window along the left wall, doors at the upper right and lower left
-    name: 'Wintergarden', w: 3000, h: 2667,
-    outline: [[0, 0], [3000, 0], [3000, 2667], [0, 2667]],
-    itemScale: 1.15,
+  { // near-square room with a window on the left and entrances at the upper-right and lower-left
+    name: 'Wintergarden', w: 800, h: 700,
+    itemVisualScale: 0.75,
+    outline: [[0, 0], [800, 0], [800, 700], [0, 700]],
     fixed: [
-      fx('window-label', 'Window', -45, 1140, 40, 380, 'label'),
-      entrance(3000, 2667, 'right', 200, 200),
-      entrance(3000, 2667, 'bottom', 200, 210),
+      fx('window-label', 'window', -37, 285, 34, 150, 'label'),
+      entrance(800, 700, 'right', 78, 54, ''),
+      entrance(800, 700, 'bottom', 80, 56, ''),
     ],
   },
 ]
+
 export const ROOM_NAMES = ROOM_LAYOUTS.map((r) => r.name).filter((name) => name !== 'Lobby')
 export const roomLayout = (name: string): RoomLayout => ROOM_LAYOUTS.find((r) => r.name === name) ?? ROOM_LAYOUTS[0]
