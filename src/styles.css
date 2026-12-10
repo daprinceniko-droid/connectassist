@@ -396,7 +396,8 @@ h1, h2, h3, h4, h5, h6, .title, .tile, .theme-menu-title { font-family: 'Oswald 
 .canvas-card { background: var(--card); color: var(--card-foreground); border-radius: var(--r-card); padding: 20px; min-width: 0; }
 .canvas-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .room-selector-group { display: flex; align-items: center; gap: 8px; flex: none; }
-.fp-scroll { overflow: auto; max-height: 68vh; border-radius: 18px; }
+.fp-scroll { overflow: hidden; max-height: 68vh; border-radius: 18px; display: flex; justify-content: center; }
+.fp-scroll > svg { max-height: 68vh; }
 .canvas-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
 .canvas-foot .saved { margin: 0; }
 .history-controls { background: #fff; color: #0a0a0a; border-radius: 20px; display: inline-flex; align-items: center; padding: 3px 6px; gap: 4px; font-size: 14px; }

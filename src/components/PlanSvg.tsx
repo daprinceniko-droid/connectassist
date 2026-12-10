@@ -18,6 +18,13 @@ const NS = { vectorEffect: 'non-scaling-stroke' } as const
 function Fixture({ f }: { f: Fixed }) {
   const cx = f.x + f.w / 2, cy = f.y + f.h / 2
   const tall = f.h > f.w * 1.8
+  if (f.kind === 'label') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fontSize={22} fill="#999" transform={tall ? `rotate(-90 ${cx} ${cy})` : undefined}>{f.label}</text>
+      </g>
+    )
+  }
   return (
     <g style={{ pointerEvents: 'none' }}>
       <rect x={f.x} y={f.y} width={f.w} height={f.h} rx={f.kind === 'pillar' ? f.w / 2 : 8} fill="#ececec" stroke="#666" strokeDasharray="6 5" strokeWidth={1.2} {...NS} />
@@ -77,9 +84,15 @@ export default function PlanSvg({ plan, selected, handlers, svgRef, onBackground
     <svg ref={svgRef} className={className} viewBox={`${-P} ${-P} ${room.w + 2 * P} ${room.h + 2 * P}`} role="img"
       aria-label={`Floor plan of ${plan.room} with ${plan.items.length} elements`} style={{ display: 'block', width: '100%', height: 'auto', touchAction: handlers ? 'none' : undefined, userSelect: 'none' }}
       fontFamily="Inter Variable, Inter, system-ui, sans-serif" onPointerDown={onBackground} {...svgProps}>
+      {room.secondaryAreas?.map((area, i) => (
+        <rect key={i} x={area.x} y={area.y} width={area.w} height={area.h} fill="#fff" />
+      ))}
       {room.outline
         ? <polygon points={room.outline.map((q) => q.join(',')).join(' ')} fill="#fff" stroke={INK} strokeWidth={3} strokeLinejoin="round" {...NS} />
         : <rect x={0} y={0} width={room.w} height={room.h} rx={24} fill="#fff" stroke={INK} strokeWidth={3} {...NS} />}
+      {room.secondaryWalls?.map(([x1, y1, x2, y2], i) => (
+        <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#999" strokeWidth={3} {...NS} />
+      ))}
       {room.fixed.filter((f) => f.kind !== 'entrance').map((f) => <Fixture key={f.id} f={f} />)}
       {room.fixed.filter((f) => f.kind === 'entrance').map((f) => <Entrance key={f.id} f={f} />)}
       {plan.items.map((it) => {

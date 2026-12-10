@@ -28,7 +28,7 @@ function PalIcon({ kind }: { kind: PlanKind }) {
   const s = { fill: '#fff', stroke: INK, strokeWidth: 1.6 }
   return (
     <svg width="46" height="28" viewBox="0 0 46 28" aria-hidden>
-      {kind === 'round' && <circle cx="23" cy="14" r="11" {...s} />}
+      {kind === 'round' && <circle cx="23" cy="14" r="10" {...s} />}
       {kind === 'long' && <rect x="5" y="6" width="36" height="16" rx="5" {...s} />}
       {kind === 'sofa' && <rect x="6" y="8" width="34" height="12" rx="6" fill="#d0d0d0" />}
       {kind === 'stage' && <rect x="6" y="6" width="34" height="16" rx="5" fill={INK} />}
@@ -153,7 +153,7 @@ export default function FloorPlanPage() {
       return false
     }
     const n = plan.items.length % 6
-    const it = newItem(kind, snap(x ?? room.w / 2) + (x === undefined ? n * 20 : 0), snap(y ?? room.h / 2) + (y === undefined ? n * 20 : 0), o)
+    const it = newItem(kind, snap(x ?? room.w / 2) + (x === undefined ? n * 20 : 0), snap(y ?? room.h / 2) + (y === undefined ? n * 20 : 0), o, room.itemScale ?? 1)
     commit(edited([...plan.items, clampItem(it, room)])); setSel(it.id)
     return true
   }
