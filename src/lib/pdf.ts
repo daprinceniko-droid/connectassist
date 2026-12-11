@@ -55,7 +55,7 @@ export async function downloadRundownPdf(e: SharedEvent) {
   const dj = e.contacts.filter((c) => c.category === 'DJ').map((c) => c.name)
   const vendors = e.contacts.filter((c) => c.category !== 'DJ').map((c) => c.name)
   rowsOf([
-    ['Guests expected', e.expectedGuests != null ? String(e.expectedGuests) : 'To be confirmed'],
+    ['Guest capacity', e.expectedGuests != null ? String(e.expectedGuests) : 'To be confirmed'],
     ['DJ', dj.join(', ') || 'To be confirmed'],
     ['Vendors', vendors.join(', ') || 'None'],
     ['Room', e.room || '—'],

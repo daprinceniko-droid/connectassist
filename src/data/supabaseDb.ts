@@ -6,7 +6,7 @@ export { supabaseConfigured }
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const eventFromRow = (r: any): EventRec => ({
   id: r.id, name: r.name, date: r.date, time: r.time, endDate: r.end_date ?? null, endTime: r.end_time ?? null, room: r.room, type: normalizeType(r.type),
-  expectedGuests: r.expected_guests, actualGuests: r.actual_guests, rating: r.rating as Rating | null,
+  expectedGuests: r.expected_guests, signups: r.signup_count ?? null, actualGuests: r.actual_guests, rating: r.rating as Rating | null,
   reflection: r.reflection ?? '', notes: r.notes ?? '', foodBeverage: r.food_beverage ?? '', bookedBy: r.booked_by ?? '', seriesId: r.series_id ?? null, repeat: (r.repeat_rule ?? null) as EventRec['repeat'], coverUrl: r.cover_url, needsFloorPlan: r.needs_floor_plan,
   floorPlan: Array.isArray(r.floor_plan) ? r.floor_plan[0] ?? null : r.floor_plan,
   floorPlans: Array.isArray(r.floor_plans) && r.floor_plans.length ? r.floor_plans : Array.isArray(r.floor_plan) ? r.floor_plan : r.floor_plan ? [r.floor_plan] : [],
@@ -16,7 +16,7 @@ const eventFromRow = (r: any): EventRec => ({
 const eventToRow = (e: EventRec) => ({
   id: e.id, name: e.name, date: e.date, time: e.time, end_date: e.endDate, end_time: e.endTime, room: e.room, type: e.type,
   food_beverage: e.foodBeverage, booked_by: e.bookedBy, series_id: e.seriesId, repeat_rule: e.repeat,
-  expected_guests: e.expectedGuests, actual_guests: e.actualGuests, rating: e.rating,
+  expected_guests: e.expectedGuests, signup_count: e.signups ?? null, actual_guests: e.actualGuests, rating: e.rating,
   reflection: e.reflection, notes: e.notes, cover_url: e.coverUrl, needs_floor_plan: e.needsFloorPlan,
   floor_plan: e.floorPlans?.[0] ?? e.floorPlan, floor_plans: e.floorPlans ?? (e.floorPlan ? [e.floorPlan] : []), staff_count: e.staffCount, schedule: e.schedule, todos: e.todos,
   contact_ids: e.contactIds, share_token: e.shareToken, is_sample: e.isSample,
@@ -47,6 +47,11 @@ export const supabaseDb: Db = {
     }
   },
   async saveContactCategory(name) { check(await supabase.from('contact_categories').insert({ name })) },
+  async deleteContactCategory(name) {
+    const result = await supabase.from('contact_categories').delete().eq('name', name).select('name')
+    check(result)
+    if (!result.data?.length) throw new Error('Category is in use or no longer available')
+  },
   async saveEvent(e) { check(await supabase.from('events').upsert(eventToRow(e))) },
   async deleteEvent(id) { check(await supabase.from('events').delete().eq('id', id)) },
   async saveEvents(list) { if (list.length) check(await supabase.from('events').upsert(list.map(eventToRow))) },

@@ -41,7 +41,7 @@ export function cloneOccurrence(src: EventRec, date: string, seriesId: string, r
   return {
     ...src,
     id: uid(), date, endDate: src.endDate ? addDays(src.endDate, off) : null,
-    actualGuests: null, rating: null, reflection: '', staffCount: null, shareToken: null, isSample: false,
+    signups: null, actualGuests: null, rating: null, reflection: '', staffCount: null, shareToken: null, isSample: false,
     schedule: src.schedule.map((s) => ({ ...s, id: uid() })),
     todos: src.todos.map((t) => ({ ...t, id: uid(), done: false })),
     floorPlan: src.floorPlan ? clonePlan(src.floorPlan) : null,

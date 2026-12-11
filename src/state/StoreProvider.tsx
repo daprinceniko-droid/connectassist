@@ -12,6 +12,7 @@ interface Store {
   contacts: Contact[]
   contactCategories: string[]
   addContactCategory: (name: string) => Promise<void>
+  deleteContactCategory: (name: string) => Promise<void>
   hasSample: boolean
   saveEvent: (e: EventRec) => Promise<void>
   saveEventWithStatus: (e: EventRec) => Promise<boolean>
@@ -125,6 +126,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setContactCategories((categories) => [...categories, normalized].sort((a, b) => a.localeCompare(b)))
     toast('Updates saved')
   }
+  const deleteContactCategory = async (name: string) => {
+    if (contacts.some((contact) => contact.category.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      throw new Error('Reassign contacts in this category before removing it')
+    }
+    await db.deleteContactCategory(name)
+    setContactCategories((categories) => categories.filter((category) => category !== name))
+    toast('Category removed')
+  }
   const deleteContactWithStatus = (id: string) =>
     runWithStatus(() => {
       setContacts((l) => l.filter((c) => c.id !== id))
@@ -156,7 +165,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const hasSample = events.some((e) => e.isSample) || contacts.some((c) => c.isSample)
   return (
-    <Ctx.Provider value={{ loading, events, contacts, contactCategories, addContactCategory, hasSample, saveEvent, saveEventWithStatus, saveEventsWithStatus, saveEvents, patchEvent, patchEventWithStatus, deleteEvent, deleteEventWithStatus, deleteEvents, deleteEventsWithStatus, saveContact, saveContactWithStatus, deleteContact, deleteContactWithStatus, ensureShareToken, stopSharing, loadSample, removeSample }}>
+    <Ctx.Provider value={{ loading, events, contacts, contactCategories, addContactCategory, deleteContactCategory, hasSample, saveEvent, saveEventWithStatus, saveEventsWithStatus, saveEvents, patchEvent, patchEventWithStatus, deleteEvent, deleteEventWithStatus, deleteEvents, deleteEventsWithStatus, saveContact, saveContactWithStatus, deleteContact, deleteContactWithStatus, ensureShareToken, stopSharing, loadSample, removeSample }}>
       {children}
     </Ctx.Provider>
   )

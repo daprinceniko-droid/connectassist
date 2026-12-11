@@ -54,7 +54,7 @@ export default function Rundown() {
 }
 
 function RundownEditor({ e }: { e: EventRec }) {
-  const { contacts, patchEventWithStatus } = useStore()
+  const { contacts, events, patchEventWithStatus, saveEventsWithStatus } = useStore()
   const toast = useToast()
   const floorPlans = floorPlansOf(e)
   const [modal, setModal] = useState<'add' | ScheduleItem | null>(null)
@@ -69,6 +69,7 @@ function RundownEditor({ e }: { e: EventRec }) {
   const notesRef = useRef<HTMLTextAreaElement>(null)
   const fbRef = useRef<HTMLTextAreaElement>(null)
   const dirty = JSON.stringify(schedule) !== JSON.stringify(e.schedule) || fb !== e.foodBeverage || notes !== e.notes
+  const series = e.seriesId && e.repeat ? events.filter((occurrence) => occurrence.seriesId === e.seriesId).sort((a, b) => a.date.localeCompare(b.date)) : []
 
   const live = useRef({ dirty, schedule, fb, notes, id: e.id, patchEventWithStatus })
   live.current = { dirty, schedule, fb, notes, id: e.id, patchEventWithStatus }
@@ -86,6 +87,23 @@ function RundownEditor({ e }: { e: EventRec }) {
     saving.current = true
     try {
       return await c.patchEventWithStatus(c.id, { schedule: sortSchedule(c.schedule), foodBeverage: c.fb, notes: c.notes })
+    } finally {
+      saving.current = false
+    }
+  }
+  const saveToAllDates = async () => {
+    if (saving.current) return
+    saving.current = true
+    try {
+      const sorted = sortSchedule(schedule)
+      const updates = series.map((occurrence) => ({
+        ...occurrence,
+        schedule: occurrence.id === e.id ? sorted : sorted.map((item) => ({ ...item, id: uid() })),
+        todos: occurrence.id === e.id ? e.todos : e.todos.map((todo) => ({ ...todo, id: uid(), done: false })),
+        foodBeverage: fb,
+        notes: occurrence.id === e.id ? notes : occurrence.notes,
+      }))
+      await saveEventsWithStatus(updates)
     } finally {
       saving.current = false
     }
@@ -121,6 +139,7 @@ function RundownEditor({ e }: { e: EventRec }) {
         <div className="actions">
           <span className={`pill ${dirty ? 'dark' : ''}`} style={{ alignSelf: 'center' }} aria-live="polite">{dirty ? 'Unsaved changes' : '✓ All changes saved'}</span>
           <button className="btn primary" disabled={!dirty} onClick={() => void saveNow()}>Save</button>
+          {series.length > 1 && <button className="btn" onClick={() => void saveToAllDates()}>Save rundown &amp; To Do to all dates</button>}
           <button className="btn" onClick={exportPdf}>Export PDF</button>
         </div>
       </div>
@@ -160,7 +179,7 @@ function RundownEditor({ e }: { e: EventRec }) {
               </section>)}
             <section className="card" aria-label="Key details">
               <div className="card-head"><span className="eyebrow">Key details</span><span className="pill">✓ Auto-filled</span></div>
-              <div className="kv"><span>Guests expected</span><span>{e.expectedGuests ?? 'To be confirmed'}</span></div>
+              <div className="kv"><span>Guest capacity</span><span>{e.expectedGuests ?? 'To be confirmed'}</span></div>
               <div className="kv"><span>DJ</span><span>{djs.join(', ') || 'To be confirmed'}</span></div>
               <div className="kv"><span>Vendors</span><span>{vendors.join(', ') || 'None'}</span></div>
               <div className="kv"><span>Room</span><span>{e.room}</span></div>

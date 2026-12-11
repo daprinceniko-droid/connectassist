@@ -157,7 +157,7 @@ export default function Gallery() {
                 <h3>{e.name}</h3>
                 <span className="meta">{group.recurring
                   ? `${group.occurrences.length} date${group.occurrences.length === 1 ? '' : 's'} in ${year} · ${e.repeat ? repeatEvery(e.repeat) : 'Recurring'}${group.nextUpcoming ? ` · Next ${fmtShort(group.nextUpcoming.date)}` : ''}`
-                  : `${fmtShort(e.date)} · ${isUpcoming(e) ? 'Upcoming' : e.actualGuests != null ? `${e.actualGuests} guests` : e.expectedGuests ? `${e.expectedGuests} expected` : 'No guest count'}`}</span>
+                  : `${fmtShort(e.date)} · ${isUpcoming(e) ? 'Upcoming' : e.actualGuests != null ? `${e.actualGuests} show-ups` : e.expectedGuests ? `${e.expectedGuests} capacity` : 'No guest count'}`}</span>
               </div>
             </Link>
           )})}
@@ -173,8 +173,9 @@ export default function Gallery() {
               aria-label={`Overview of ${event.name}`}
             >
               <div className="ecard-overview-counts">
-                <span><small>Expected</small><b>{event.expectedGuests ?? 'Not set'}</b></span>
-                <span><small>Showed up</small><b>{event.actualGuests ?? 'Not recorded'}</b></span>
+                <span><small>Capacity</small><b>{event.expectedGuests ?? 'Not set'}</b></span>
+                <span><small>Sign-ups</small><b>{event.signups ?? 'Not recorded'}</b></span>
+                <span><small>Show-ups</small><b>{event.actualGuests ?? 'Not recorded'}</b></span>
               </div>
               <div className="ecard-overview-reflection">
                 <small>How it went</small>

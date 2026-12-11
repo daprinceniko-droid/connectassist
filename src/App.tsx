@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { useAuth } from './state/AuthProvider'
 import { StoreProvider, useStore } from './state/StoreProvider'
 import { Splash } from './components/ui'
+import { recordRoute } from './lib/navigationHistory'
 
 const Login = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -14,6 +15,18 @@ const Rundown = lazy(() => import('./pages/Rundown'))
 const Contacts = lazy(() => import('./pages/Contacts'))
 const Shared = lazy(() => import('./pages/Shared'))
 const FloorPlan = lazy(() => import('./pages/FloorPlan'))
+
+function NavigationHistory() {
+  const location = useLocation()
+  const action = useNavigationType()
+  useEffect(() => {
+    const index = window.history.state?.idx
+    if (typeof index === 'number') {
+      recordRoute(index, `${location.pathname}${location.search}${location.hash}`, action)
+    }
+  }, [action, location.hash, location.pathname, location.search])
+  return null
+}
 
 function CursorSparkles() {
   useEffect(() => {
@@ -119,6 +132,7 @@ export default function App() {
   const { user } = useAuth()
   return (
     <>
+      <NavigationHistory />
       <CursorSparkles />
       <Suspense fallback={<Splash />}>
         <Routes>

@@ -10,10 +10,11 @@ import { repeatEvery } from '../lib/recurrence'
 import { fmtFull, todayISO, uid } from '../lib/dates'
 import { useToast } from '../state/ToastProvider'
 import { EVENT_TYPES } from '../types'
+import { previousNonEventOverviewIndex } from '../lib/navigationHistory'
 
 export default function EventPage() {
   const { id } = useParams()
-  const { events, contacts, patchEvent, patchEventWithStatus, deleteEventWithStatus, deleteEventsWithStatus } = useStore()
+  const { events, contacts, patchEvent, patchEventWithStatus, saveEventsWithStatus, deleteEventWithStatus, deleteEventsWithStatus } = useStore()
   const [confirmDel, setConfirmDel] = useState(false)
   const [newTodoText, setNewTodoText] = useState('')
   const nav = useNavigate()
@@ -22,11 +23,13 @@ export default function EventPage() {
   const galleryType = EVENT_TYPES.find((eventType) => eventType === selectedGalleryType)
   const galleryPath = galleryType ? `/gallery?type=${encodeURIComponent(galleryType)}` : '/gallery'
   const toast = useToast()
-  const skipEventBack = (location.state as { skipEventBack?: boolean } | null)?.skipEventBack === true
-  const backSteps = skipEventBack ? 2 : 1
   const historyIndex = typeof window.history.state?.idx === 'number' ? window.history.state.idx : 0
-  const canGoBack = historyIndex >= backSteps
-  const goBack = () => nav(-backSteps)
+  const previousIndex = previousNonEventOverviewIndex(historyIndex)
+  const canGoBack = historyIndex > 0
+  const goBack = () => {
+    if (previousIndex == null) nav(galleryPath, { replace: true })
+    else nav(previousIndex - historyIndex)
+  }
   const e = events.find((x) => x.id === id)
   if (!e) return <div className="page"><div className="topbar"><Back to="/" label="Home" />{canGoBack && <button type="button" className="btn back" onClick={goBack}>← Back</button>}</div><p className="subtitle" style={{ marginTop: 24 }}>That event no longer exists.</p></div>
 
@@ -37,8 +40,8 @@ export default function EventPage() {
   const rooms = floorPlans.length ? floorPlans.map((plan, index) => `${floorPlanName(plan, index)} - ${plan.room}`) : [e.room].filter(Boolean)
   const djs = people.filter((p) => p.category === 'DJ')
   const vendors = people.filter((p) => p.category !== 'DJ')
-  const logged = e.actualGuests != null
-  const share = logged ? pct(e.actualGuests!, e.expectedGuests) : null
+  const logged = e.actualGuests != null || e.signups != null
+  const share = e.actualGuests != null && e.signups != null ? pct(e.actualGuests, e.signups) : null
   const upcoming = isUpcoming(e)
   const chips = (list: typeof people, emptyLabel = 'None') => list.length ? list.map((p) => <span key={p.id}>{p.name}</span>) : <span style={{ color: 'var(--muted)' }}>{emptyLabel}</span>
   const removeFloorPlan = (index: number) => {
@@ -61,6 +64,15 @@ export default function EventPage() {
     if (!text) return
     void patchEvent(e.id, { todos: [...e.todos, { id: uid(), text, done: false }] })
     setNewTodoText('')
+  }
+  const copyTodosToSeries = async () => {
+    const updates = series.map((occurrence) => ({
+      ...occurrence,
+      todos: occurrence.id === e.id
+        ? e.todos
+        : e.todos.map((todo) => ({ ...todo, id: uid(), done: false })),
+    }))
+    await saveEventsWithStatus(updates)
   }
 
   return (
@@ -97,7 +109,11 @@ export default function EventPage() {
       <div className="event-grid">
         {upcoming ? (
           <section className="card dark" aria-label="To Do List">
-            <div className="card-head"><span className="eyebrow">To Do</span>{e.todos.length > 0 && <span className="pill">{e.todos.filter((todo) => todo.done).length}/{e.todos.length} done</span>}</div>
+            <div className="card-head"><span className="eyebrow">To Do</span>
+              <div className="actions">
+                {series.length > 1 && <button type="button" className="btn white sm" onClick={() => void copyTodosToSeries()}>Copy list to all dates</button>}
+                {e.todos.length > 0 && <span className="pill">{e.todos.filter((todo) => todo.done).length}/{e.todos.length} done</span>}
+              </div></div>
             {e.todos.length ? (
               <ul className="todo">
                 {e.todos.map((todo) => (
@@ -123,11 +139,15 @@ export default function EventPage() {
         ) : (
         <section className="card dark" aria-label="Attendance" style={{ minHeight: 520, display: 'flex', flexDirection: 'column' }}>
           <div className="card-head"><span className="eyebrow">Attendance</span>
-            {logged ? <span className="pill">Logged</span> : needsUpdate(e) ? <span className="pill">Needs update</span> : <span className="pill">{upcoming ? 'Upcoming' : 'Today'}</span>}</div>
-          {logged ? <div className="big-num">{e.actualGuests}</div> : <div className="big-dash" aria-hidden />}
+            {e.actualGuests != null ? <span className="pill">Logged</span> : needsUpdate(e) ? <span className="pill">Needs update</span> : <span className="pill">{upcoming ? 'Upcoming' : 'Today'}</span>}</div>
+          {logged ? <div className="big-num">{e.actualGuests ?? e.signups}</div> : <div className="big-dash" aria-hidden />}
+          {e.actualGuests != null && <p className="muted" style={{ margin: '-8px 0 16px' }}>Sign-ups: {e.signups ?? 'Not logged'}</p>}
           <p className="muted" style={{ margin: '0 0 16px', fontSize: 18 }}>
-            {logged ? `${share != null ? `${share}% showed up · ` : ''}${e.expectedGuests ?? '—'} expected` : `Actual guests not logged yet · ${e.expectedGuests ?? '—'} expected`}
+            {e.actualGuests != null
+              ? `${share != null ? `${share}% of sign-ups showed up · ` : ''}${e.actualGuests} show-ups${e.signups != null ? ` · ${e.signups} sign-ups` : ''}`
+              : e.signups != null ? `${e.signups} sign-ups · show-ups not logged yet` : 'Sign-ups and show-ups not logged yet'}
           </p>
+          <p className="muted" style={{ margin: '0 0 16px' }}>Guest capacity: {e.expectedGuests ?? 'Not set'}</p>
           <div className="bar" role="progressbar" aria-valuenow={Math.min(100, share ?? 0)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${Math.min(100, share ?? 0)}%` }} /></div>
           <hr className="rule" />
           <span className="eyebrow" style={{ color: 'var(--main-foreground)' }}>Post-event update</span>
@@ -138,8 +158,8 @@ export default function EventPage() {
             </>
           ) : (
             <>
-              <p>{upcoming ? 'After the event, add the real guest count and a short reflection so the archive stays accurate.' : 'Add the real guest count and a short reflection so the archive stays accurate.'}</p>
-              {!upcoming && <div style={{ marginTop: 'auto' }}><Link className="btn white" to={`/events/${e.id}/update`}>Log actual guests</Link></div>}
+              <p>{upcoming ? 'After the event, add sign-ups, show-ups, and a short reflection so the archive stays accurate.' : 'Add sign-ups, show-ups, and a short reflection so the archive stays accurate.'}</p>
+              {!upcoming && <div style={{ marginTop: 'auto' }}><Link className="btn white" to={`/events/${e.id}/update`}>{logged ? 'Edit attendance' : 'Log sign-ups / show-ups'}</Link></div>}
             </>
           )}
         </section>
@@ -155,7 +175,7 @@ export default function EventPage() {
           <section className="card" aria-label="Key details">
             <div className="card-head"><span className="eyebrow">Key details</span></div>
             <div className="kv"><span>Date &amp; time</span><span>{whenFull(e)}</span></div>
-            <div className="kv"><span>Expected guests</span><span>{e.expectedGuests ?? 'To be confirmed'}</span></div>
+            <div className="kv"><span>Guest capacity</span><span>{e.expectedGuests ?? 'To be confirmed'}</span></div>
             <div className="kv"><span>Booked by</span><span>{e.bookedBy || '—'}</span></div>
             {series.length > 0 && e.repeat && (
               <div className="kv"><span>Repeats</span>

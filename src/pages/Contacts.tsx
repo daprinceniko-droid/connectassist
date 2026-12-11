@@ -22,7 +22,7 @@ function websiteHref(value?: string) {
 }
 
 export default function Contacts() {
-  const { contacts, contactCategories, events, saveContactWithStatus, deleteContactWithStatus, addContactCategory } = useStore()
+  const { contacts, contactCategories, events, saveContactWithStatus, deleteContactWithStatus, addContactCategory, deleteContactCategory } = useStore()
   const toast = useToast()
   const [sp, setSp] = useSearchParams()
   const [cat, setCat] = useState<string>('All')
@@ -32,6 +32,7 @@ export default function Contacts() {
   const [categoryModal, setCategoryModal] = useState(false)
   const [categoryName, setCategoryName] = useState('')
   const [savingCategory, setSavingCategory] = useState(false)
+  const [categoryToRemove, setCategoryToRemove] = useState<string | null>(null)
   const categoryModalRef = useRef(false)
   const categoryCancelled = useRef(false)
   const categorySavingRef = useRef(false)
@@ -50,6 +51,8 @@ export default function Contacts() {
 
   const count = (c: string) => contacts.filter((x) => c === 'All' || x.category === c).length
   const categories = [...new Set([...CONTACT_CATEGORIES, ...contactCategories, ...contacts.map((contact) => contact.category)])]
+  const customCategories = new Set(contactCategories.filter((category) => !CONTACT_CATEGORIES.some((builtIn) => builtIn.toLocaleLowerCase() === category.toLocaleLowerCase())))
+  const categoryContacts = categoryToRemove ? contacts.filter((contact) => contact.category.toLocaleLowerCase() === categoryToRemove.toLocaleLowerCase()).length : 0
   const list = contacts.filter((c) => (cat === 'All' || c.category === cat) && (!q || `${c.name} ${c.speciality} ${c.category}`.toLowerCase().includes(q.toLowerCase())))
   const sel = contacts.find((c) => c.id === selId) ?? list[0]
   const website = sel ? websiteHref(sel.website) : null
@@ -92,8 +95,11 @@ export default function Contacts() {
           <button type="button" className="category-add" aria-label="Add category" title="Add category" onClick={() => { categoryCancelled.current = false; categoryModalRef.current = true; setCategoryModal(true) }}>+</button>
         </div>
         {['All', ...categories.filter((c) => c !== 'Other' || count('Other') > 0)].map((c) => (
-          <button key={c} className={`nav-row ${cat === c ? 'on' : ''}`} aria-pressed={cat === c} onClick={() => { setCat(c); setSelId(null); setSp({}, { preventScrollReset: true }) }}>
-            <span>{c === 'All' ? 'All contacts' : PLURAL[c] ?? c}</span><span className="n">{count(c)}</span></button>))}
+          <div key={c} className="category-item">
+            <button className={`nav-row ${cat === c ? 'on' : ''}`} aria-pressed={cat === c} onClick={() => { setCat(c); setSelId(null); setSp({}, { preventScrollReset: true }) }}>
+              <span>{c === 'All' ? 'All contacts' : PLURAL[c] ?? c}</span><span className="n">{count(c)}</span></button>
+            {customCategories.has(c) && <button type="button" className="category-remove" aria-label={`Remove ${c} category`} title={`Remove ${c} category`} onClick={() => setCategoryToRemove(c)}>×</button>}
+          </div>))}
         <p className="side-note">We only store name, category and contact details. You can remove a contact at any time.</p>
       </aside>
       <main className="side-main">
@@ -164,6 +170,28 @@ export default function Contacts() {
               <button type="submit" className="btn primary" disabled={!categoryName.trim() || savingCategory}>{savingCategory ? 'Adding…' : 'Add category'}</button>
             </div>
           </form>
+        </Modal>
+      )}
+      {categoryToRemove && (
+        <Modal title={`Remove ${categoryToRemove}?`} lead={categoryContacts
+          ? `Reassign the ${categoryContacts} contact${categoryContacts === 1 ? '' : 's'} in this category before removing it.`
+          : 'This removes the custom category from your Team. No contacts will be changed.'} onClose={() => setCategoryToRemove(null)}>
+          <div className="foot">
+            <button type="button" className="btn outline" onClick={() => setCategoryToRemove(null)}>Cancel</button>
+            <button type="button" className="btn primary" disabled={categoryContacts > 0} onClick={async () => {
+              try {
+                await deleteContactCategory(categoryToRemove)
+                if (cat === categoryToRemove) {
+                  setCat('All')
+                  setSelId(null)
+                  setSp({}, { preventScrollReset: true })
+                }
+                setCategoryToRemove(null)
+              } catch (error) {
+                toast(`Couldn’t remove category: ${(error as Error).message}`, 'error')
+              }
+            }}>Remove category</button>
+          </div>
         </Modal>
       )}
     </div>

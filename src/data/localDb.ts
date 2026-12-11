@@ -6,7 +6,7 @@ interface Blob { events: EventRec[]; contacts: Contact[]; contactCategories: str
 const read = (): Blob => {
   try {
     const b = JSON.parse(localStorage.getItem(KEY) || '') as Blob
-    const events = b.events.map((e) => ({ ...e, type: normalizeType(e.type), endDate: e.endDate ?? null, endTime: e.endTime ?? null, foodBeverage: e.foodBeverage ?? '', bookedBy: e.bookedBy ?? '', seriesId: e.seriesId ?? null, repeat: e.repeat ?? null, floorPlans: e.floorPlans?.length ? e.floorPlans : e.floorPlan ? [e.floorPlan] : [], todos: (e.todos ?? []).filter((t) => t.text !== 'Floor plan') }))
+    const events = b.events.map((e) => ({ ...e, type: normalizeType(e.type), endDate: e.endDate ?? null, endTime: e.endTime ?? null, signups: e.signups ?? null, foodBeverage: e.foodBeverage ?? '', bookedBy: e.bookedBy ?? '', seriesId: e.seriesId ?? null, repeat: e.repeat ?? null, floorPlans: e.floorPlans?.length ? e.floorPlans : e.floorPlan ? [e.floorPlan] : [], todos: (e.todos ?? []).filter((t) => t.text !== 'Floor plan') }))
     return { ...b, events, contactCategories: b.contactCategories ?? [] }
   } catch { return { events: [], contacts: [], contactCategories: [] } }
 }
@@ -23,6 +23,10 @@ export const localDb: Db = {
   async saveContactCategory(name) {
     const b = read()
     write({ ...b, contactCategories: [...b.contactCategories, name] })
+  },
+  async deleteContactCategory(name) {
+    const b = read()
+    write({ ...b, contactCategories: b.contactCategories.filter((category) => category !== name) })
   },
   async saveEvent(e) { const b = read(); write({ ...b, events: upsert(b.events, e) }) },
   async saveEvents(list) { const b = read(); write({ ...b, events: list.reduce((acc, e) => upsert(acc, e), b.events) }) },

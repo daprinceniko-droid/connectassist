@@ -46,6 +46,7 @@ create table if not exists events (
   room text not null default '',
   type text not null,
   expected_guests int,
+  signup_count int,
   actual_guests int,
   rating text,
   reflection text not null default '',
@@ -73,6 +74,7 @@ alter table events add column if not exists food_beverage text not null default 
 alter table events add column if not exists booked_by text not null default '';
 alter table events add column if not exists series_id uuid;
 alter table events add column if not exists repeat_rule text;
+alter table events add column if not exists signup_count int;
 alter table events add column if not exists floor_plans jsonb not null default '[]';
 alter table contacts add column if not exists team_id uuid references teams(id);
 alter table events add column if not exists team_id uuid references teams(id);
@@ -133,6 +135,7 @@ drop policy if exists "team members access" on events;
 drop policy if exists "team members access" on floor_plan_presets;
 drop policy if exists "team members read contact categories" on contact_categories;
 drop policy if exists "team members add contact categories" on contact_categories;
+drop policy if exists "team members remove unused contact categories" on contact_categories;
 drop policy if exists "users manage own preferences" on user_preferences;
 create policy "members read their team" on teams for select to authenticated
   using (id = (select public.current_team_id()));
@@ -151,6 +154,15 @@ create policy "team members read contact categories" on contact_categories for s
   using (team_id = (select public.current_team_id()));
 create policy "team members add contact categories" on contact_categories for insert to authenticated
   with check (team_id = (select public.current_team_id()));
+create policy "team members remove unused contact categories" on contact_categories for delete to authenticated
+  using (
+    team_id = (select public.current_team_id())
+    and not exists (
+      select 1 from public.contacts
+      where contacts.team_id = contact_categories.team_id
+        and lower(contacts.category) = lower(contact_categories.name)
+    )
+  );
 create policy "users manage own preferences" on user_preferences for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- GDPR: deleting a contact also removes it from every event that referenced it.

@@ -272,9 +272,17 @@ export default function EventForm() {
       const mine = { ...editing, ...base }
       let success: boolean
       if (applyToAll && otherInSeries.length) {
-        // Only the things that define the series. Dates, notes, timelines and floor plans stay as they are on each event.
-        const shared = { name: base.name, time: base.time, endTime: base.endTime, room: base.room, type: base.type, expectedGuests: base.expectedGuests, staffCount: base.staffCount, needsFloorPlan: base.needsFloorPlan, contactIds: base.contactIds, bookedBy: base.bookedBy, coverUrl: base.coverUrl }
-        success = await saveEventsWithStatus([mine, ...otherInSeries.map((x) => ({ ...x, ...shared }))])
+        const shared = {
+          name: base.name, time: base.time, endTime: base.endTime, room: base.room, type: base.type,
+          expectedGuests: base.expectedGuests, staffCount: base.staffCount, needsFloorPlan: base.needsFloorPlan,
+          contactIds: base.contactIds, bookedBy: base.bookedBy, coverUrl: base.coverUrl,
+          schedule: editing.schedule, foodBeverage: editing.foodBeverage, todos: base.todos,
+        }
+        success = await saveEventsWithStatus([mine, ...otherInSeries.map((x) => ({
+          ...x, ...shared,
+          schedule: shared.schedule.map((item) => ({ ...item, id: uid() })),
+          todos: shared.todos.map((todo) => ({ ...todo, id: uid(), done: false })),
+        }))])
       } else {
         success = await saveEventWithStatus(mine)
       }
@@ -285,7 +293,7 @@ export default function EventForm() {
       const src = usedFrom ? events.find((x) => x.id === usedFrom) : undefined
       const copiedPlans = srcPlans.length && srcPlans[0].room === room ? srcPlans.map(clonePlan) : []
       const rec: EventRec = {
-        id: uid(), ...base, actualGuests: null, rating: null, reflection: '', floorPlan: copiedPlans[0] ?? null, floorPlans: copiedPlans,
+        id: uid(), ...base, signups: null, actualGuests: null, rating: null, reflection: '', floorPlan: copiedPlans[0] ?? null, floorPlans: copiedPlans,
         // Keep the new event's timeline aligned with its copied start time.
         schedule: src ? reuseSchedule(src.schedule, src.time, time) : [], foodBeverage: src?.foodBeverage ?? '',
         shareToken: null, isSample: false, createdAt: new Date().toISOString(), seriesId: null, repeat: null,
@@ -396,7 +404,7 @@ export default function EventForm() {
                 {EVENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
           </div>
           <div className="grid-2">
-            <div className="field"><label htmlFor="g">Expected guests</label>
+            <div className="field"><label htmlFor="g">Guest capacity</label>
               <input id="g" inputMode="numeric" className="input" placeholder="e.g. 40" value={guests} onChange={(e) => { setGuests(e.target.value); clearErrors('guests') }} aria-invalid={!!errs.guests} />
               {errs.guests && <p className="error-text" role="alert">{errs.guests}</p>}</div>
             <div className="field"><label htmlFor="fp">Floor plan</label>

@@ -65,6 +65,8 @@ For team-shared custom contact categories on an existing project, run [`supabase
 
 For contact website links on an existing project, run [`supabase/migration_v8.sql`](./supabase/migration_v8.sql) after v7.
 
+For sign-up tracking and removal of unused custom contact categories on an existing project, run [`supabase/migration_v9.sql`](./supabase/migration_v9.sql) after v8. Categories can only be removed after contacts using them have been reassigned.
+
 The schema can be re-run to apply its table, column, index, policy, and function definitions. Row-level security restricts event, contact, and floor-plan data to the signed-in user's Team. Palette preferences are private to each account. Public share links remain an explicit exception: anyone with a link can view its selected event rundown and limited contact names/categories; they do not expose contact details or post-event reflections.
 
 ## Build and preview

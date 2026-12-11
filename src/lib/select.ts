@@ -8,7 +8,7 @@ export const byDateAsc = (a: EventRec, b: EventRec) => (a.date === b.date ? a.ti
 export const nextUp = (events: EventRec[]) => events.filter(isUpcoming).sort(byDateAsc)[0]
 export const peopleOf = (e: EventRec, contacts: Contact[]) => contacts.filter((c) => e.contactIds.includes(c.id))
 export const eventsOf = (c: Contact, events: EventRec[]) => events.filter((e) => e.contactIds.includes(c.id)).sort(byDateDesc)
-export const pct = (actual: number, expected: number | null) => (expected ? Math.round((actual / expected) * 100) : null)
+export const pct = (actual: number, expected: number | null | undefined) => (expected ? Math.round((actual / expected) * 100) : null)
 
 /** Last day of the event (same as the start date for one-day events). */
 export const lastDay = (e: EventRec) => (e.endDate && e.endDate > e.date ? e.endDate : e.date)

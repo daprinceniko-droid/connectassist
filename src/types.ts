@@ -32,6 +32,7 @@ export interface EventRec {
   room: string
   type: EventType
   expectedGuests: number | null
+  signups?: number | null
   actualGuests: number | null
   rating: Rating | null
   reflection: string

@@ -32,7 +32,7 @@ export default function Shared() {
         <section className="card" key={floorPlanName(plan, index)} style={{ marginTop: 20 }}><div className="card-head"><span className="eyebrow">Floor plan · {floorPlanName(plan, index)} · {plan.room}</span><span className="pill">{statLabel(plan.items).split(' · ')[0]}</span></div>
           <div className="fp-box"><PlanSvg plan={plan} /></div></section>))}
       <section className="card" style={{ marginTop: 20 }}><div className="card-head"><span className="eyebrow">Key details</span></div>
-        <div className="kv"><span>Guests expected</span><span>{e.expectedGuests ?? 'To be confirmed'}</span></div>
+        <div className="kv"><span>Guest capacity</span><span>{e.expectedGuests ?? 'To be confirmed'}</span></div>
         <div className="kv"><span>DJ</span><span>{dj.join(', ') || 'To be confirmed'}</span></div>
         <div className="kv"><span>Vendors</span><span>{vendors.join(', ') || 'None'}</span></div>
         <div className="kv"><span>Rooms</span><span>{rooms.join(', ')}</span></div></section>

@@ -6,6 +6,7 @@ export interface Db {
   mode: 'local' | 'supabase'
   loadAll(): Promise<{ events: EventRec[]; contacts: Contact[]; contactCategories: string[] }>
   saveContactCategory(name: string): Promise<void>
+  deleteContactCategory(name: string): Promise<void>
   saveEvent(e: EventRec): Promise<void>
   deleteEvent(id: string): Promise<void>
   saveEvents(events: EventRec[]): Promise<void>
