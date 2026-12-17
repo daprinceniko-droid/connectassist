@@ -1,12 +1,15 @@
 import type { PointerEvent as RPE, Ref, SVGProps } from 'react'
 import type { FloorPlan, PlanItem } from '../types'
 import { roomLayout, type Fixed } from '../lib/rooms'
-import { canvasLabel, itemName, normalizeFloorPlanGeometry } from '../lib/plan'
+import { ARROW_COLORS, canvasLabel, itemName, normalizeFloorPlanGeometry } from '../lib/plan'
 
 export interface PlanHandlers {
   down: (e: RPE<SVGGElement>, it: PlanItem) => void
   move: (e: RPE<SVGGElement>, it: PlanItem) => void
   up: (e: RPE<SVGGElement>, it: PlanItem) => void
+  arrowDown: (e: RPE<SVGCircleElement>, it: PlanItem, endpoint: 'start' | 'end') => void
+  arrowMove: (e: RPE<SVGCircleElement>, it: PlanItem) => void
+  arrowUp: () => void
   rotateDown: (e: RPE<SVGCircleElement>, it: PlanItem) => void
   rotateMove: (e: RPE<SVGCircleElement>, it: PlanItem) => void
   rotateUp: () => void
@@ -64,6 +67,14 @@ function Shape({ it, sel, num }: { it: PlanItem; sel: boolean; num?: number }) {
     case 'plant': return (<><circle r={w / 2} fill="#d9d9d9" /><circle r={w * 0.16} fill="#444" /></>)
     case 'dj': return (<><rect x={-w / 2} y={-h / 2} width={w} height={h} rx={14} fill="#fff" stroke={INK} strokeWidth={2} {...NS} />{txt(INK, 24)}</>)
     case 'door': return <rect x={-w / 2} y={-Math.max(h, 8) / 2} width={w} height={Math.max(h, 8)} fill={INK} />
+    case 'arrow': {
+      const color = ARROW_COLORS.find((option) => option.value === it.color)?.value ?? ARROW_COLORS[0].value
+      return (<>
+        <path d={`M ${-w / 2} 0 H ${w / 2}`} fill="none" stroke="transparent" strokeWidth={64} pointerEvents="stroke" />
+        <path d={`M ${-w / 2} 0 H ${w / 2 - 24}`} fill="none" stroke={color} strokeWidth={8} strokeLinecap="round" />
+        <path d={`M ${w / 2 - 28} -18 L ${w / 2} 0 L ${w / 2 - 28} 18 Z`} fill={color} />
+      </>)
+    }
     case 'seating': {
       const cols = it.cols ?? 1, rows = it.rows ?? 1, dots = []
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) dots.push(<circle key={`${r}-${c}`} cx={-w / 2 + 25 + c * 50} cy={-h / 2 + 25 + r * 50} r={18} fill="#fff" stroke={INK} strokeWidth={1.3} {...NS} />)
@@ -109,6 +120,19 @@ export default function PlanSvg({ plan, selected, handlers, svgRef, onBackground
             } : { style: { pointerEvents: 'none' } })}>
             <Shape it={it} sel={sel} num={nums.get(it.id)} />
             {sel && it.kind !== 'round' && <rect x={-it.w / 2 - 14} y={-Math.max(it.h, 10) / 2 - 14} width={it.w + 28} height={Math.max(it.h, 10) + 28} rx={16} fill="none" stroke="var(--main-color)" strokeDasharray="5 4" strokeWidth={2.5} {...NS} />}
+            {sel && handlers && it.kind === 'arrow' && ([
+              ['start', -it.w / 2],
+              ['end', it.w / 2],
+            ] as const).map(([endpoint, x]) => (
+              <g key={endpoint}>
+                <circle cx={x} cy={0} r={Math.min(72, it.w * 0.4)} fill="transparent" pointerEvents="all" style={{ cursor: 'crosshair' }}
+                  onPointerDown={(e) => { e.stopPropagation(); handlers.arrowDown(e, it, endpoint) }}
+                  onPointerMove={(e) => { e.stopPropagation(); handlers.arrowMove(e, it) }}
+                  onPointerUp={(e) => { e.stopPropagation(); handlers.arrowUp() }}
+                  onPointerCancel={(e) => { e.stopPropagation(); handlers.arrowUp() }} />
+                <circle cx={x} cy={0} r={14} fill="#fff" stroke="var(--main-color)" strokeWidth={2} pointerEvents="none" {...NS} />
+              </g>
+            ))}
             {sel && handlers && <>
               <line x1={0} y1={-Math.max(it.h, 10) / 2 - 14} x2={0} y2={handleY + 14} stroke="var(--main-color)" strokeWidth={1.5} {...NS} />
               <g transform={`translate(0 ${handleY})`} style={{ cursor: 'grab' }}>

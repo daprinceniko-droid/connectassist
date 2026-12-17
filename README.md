@@ -8,6 +8,7 @@ ConnectAssist is an event-planning workspace for the Connector team at The Socia
 - Generate and edit event rundowns, with a dashboard for upcoming work and to-dos.
 - Browse past events and search event and contact information.
 - Track post-event attendance, ratings, and reflections.
+- Keep an event guest list, import Eventbrite spreadsheets, and collect feedback through a per-event QR survey.
 - Build room layouts with draggable furniture, previous-event floor-plan reuse, undo/redo, and live table and seat counts.
 - Export a rundown or floor plan as a PDF, or share a read-only rundown link with staff.
 - Maintain a vendor and contact directory.
@@ -67,7 +68,9 @@ For contact website links on an existing project, run [`supabase/migration_v8.sq
 
 For sign-up tracking and removal of unused custom contact categories on an existing project, run [`supabase/migration_v9.sql`](./supabase/migration_v9.sql) after v8. Categories can only be removed after contacts using them have been reassigned.
 
-The schema can be re-run to apply its table, column, index, policy, and function definitions. Row-level security restricts event, contact, and floor-plan data to the signed-in user's Team. Palette preferences are private to each account. Public share links remain an explicit exception: anyone with a link can view its selected event rundown and limited contact names/categories; they do not expose contact details or post-event reflections.
+For event guest lists and QR feedback surveys on an existing project, run [`supabase/migration_v10.sql`](./supabase/migration_v10.sql) after v9. The public survey link reveals only the event name and date and accepts the fixed rating and meaningful-connection questions.
+
+The schema can be re-run to apply its table, column, index, policy, and function definitions. Row-level security restricts event, guest, contact, and floor-plan data to the signed-in user's Team. Palette preferences are private to each account. Public links are explicit exceptions: rundown links reveal only their selected rundown and limited contact names/categories, while guest survey links reveal only the event name and date.
 
 ## Build and preview
 
@@ -106,5 +109,5 @@ Useful configuration lives in:
 - Contact records contain only the details needed to coordinate events.
 - Deleting a contact removes its references from events.
 - Shared rundowns show vendor names and categories, not contact details.
-- Guest attendance is stored as a count; the app does not track individual guests.
-- Guest-return tracking is out of scope pending a privacy review.
+- Guest names, email addresses, and optional survey responses are stored per event. Survey responses are matched to guest records by email address; a survey can also add a guest when that email was not imported.
+- The public feedback survey requires the guest's email and records only a 1–5 event rating and whether they made a meaningful connection. Public survey links reveal only the event name and date.

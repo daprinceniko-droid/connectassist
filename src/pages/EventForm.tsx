@@ -296,7 +296,7 @@ export default function EventForm() {
         id: uid(), ...base, signups: null, actualGuests: null, rating: null, reflection: '', floorPlan: copiedPlans[0] ?? null, floorPlans: copiedPlans,
         // Keep the new event's timeline aligned with its copied start time.
         schedule: src ? reuseSchedule(src.schedule, src.time, time) : [], foodBeverage: src?.foodBeverage ?? '',
-        shareToken: null, isSample: false, createdAt: new Date().toISOString(), seriesId: null, repeat: null,
+        shareToken: null, guestSurveyToken: null, guests: [], isSample: false, createdAt: new Date().toISOString(), seriesId: null, repeat: null,
       }
       if (repeat) {
         const sid = uid()

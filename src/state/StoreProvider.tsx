@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CONTACT_CATEGORIES, type Contact, type EventRec } from '../types'
+import { CONTACT_CATEGORIES, type Contact, type EventRec, type GuestRecord } from '../types'
 import { db } from '../data/db'
 import { buildSample } from '../data/sample'
 import { newShareToken } from '../lib/dates'
@@ -19,6 +19,8 @@ interface Store {
   saveEventsWithStatus: (list: EventRec[]) => Promise<boolean>
   patchEvent: (id: string, patch: Partial<EventRec>) => Promise<void>
   patchEventWithStatus: (id: string, patch: Partial<EventRec>) => Promise<boolean>
+  addGuestRecords: (eventId: string, guests: GuestRecord[]) => Promise<boolean>
+  deleteGuestRecord: (eventId: string, guestId: string) => Promise<boolean>
   deleteEvent: (id: string) => Promise<void>
   deleteEventWithStatus: (id: string) => Promise<boolean>
   saveEvents: (list: EventRec[]) => Promise<void>
@@ -107,6 +109,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return false
     }
   }
+  const addGuestRecords = (eventId: string, records: GuestRecord[]) => {
+    const current = ev.current.find((event) => event.id === eventId)
+    if (!current) {
+      toast('Not saved: event not found.', 'error')
+      return Promise.resolve(false)
+    }
+    const knownEmails = new Set(current.guests.map((guest) => guest.email.toLocaleLowerCase()))
+    const guests = records.filter((guest) => {
+      const email = guest.email.toLocaleLowerCase()
+      if (knownEmails.has(email)) return false
+      knownEmails.add(email)
+      return true
+    })
+    if (!guests.length) return Promise.resolve(true)
+    return runWithStatus(
+      () => setEvents((list) => list.map((event) => event.id === eventId ? { ...event, guests: [...event.guests, ...guests] } : event)),
+      () => db.saveGuests(eventId, guests),
+    )
+  }
+  const deleteGuestRecord = (eventId: string, guestId: string) => {
+    const current = ev.current.find((event) => event.id === eventId)
+    if (!current || !current.guests.some((guest) => guest.id === guestId)) {
+      toast('Not saved: guest not found.', 'error')
+      return Promise.resolve(false)
+    }
+    return runWithStatus(
+      () => setEvents((list) => list.map((event) => event.id === eventId ? { ...event, guests: event.guests.filter((guest) => guest.id !== guestId) } : event)),
+      () => db.deleteGuest(eventId, guestId),
+    )
+  }
   const saveEvents = (list: EventRec[]) => run(() => setEvents((l) => list.reduce((acc, e) => upsert(acc, e), l)), () => db.saveEvents(list))
   const deleteEventsWithStatus = (ids: string[]) => runWithStatus(() => setEvents((l) => l.filter((e) => !ids.includes(e.id))), () => db.deleteEvents(ids), null)
   const deleteEvents = async (ids: string[]) => { await deleteEventsWithStatus(ids) }
@@ -165,7 +197,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const hasSample = events.some((e) => e.isSample) || contacts.some((c) => c.isSample)
   return (
-    <Ctx.Provider value={{ loading, events, contacts, contactCategories, addContactCategory, deleteContactCategory, hasSample, saveEvent, saveEventWithStatus, saveEventsWithStatus, saveEvents, patchEvent, patchEventWithStatus, deleteEvent, deleteEventWithStatus, deleteEvents, deleteEventsWithStatus, saveContact, saveContactWithStatus, deleteContact, deleteContactWithStatus, ensureShareToken, stopSharing, loadSample, removeSample }}>
+    <Ctx.Provider value={{ loading, events, contacts, contactCategories, addContactCategory, deleteContactCategory, hasSample, saveEvent, saveEventWithStatus, saveEventsWithStatus, saveEvents, patchEvent, patchEventWithStatus, addGuestRecords, deleteGuestRecord, deleteEvent, deleteEventWithStatus, deleteEvents, deleteEventsWithStatus, saveContact, saveContactWithStatus, deleteContact, deleteContactWithStatus, ensureShareToken, stopSharing, loadSample, removeSample }}>
       {children}
     </Ctx.Provider>
   )

@@ -112,6 +112,7 @@ export const ROOM_LAYOUTS: RoomLayout[] = [
       entrance(800, 700, 'bottom', 80, 56, ''),
     ],
   },
+  { name: 'Laundry Area', w: 800, h: 600, fixed: [] },
 ]
 
 export const ROOM_NAMES = ROOM_LAYOUTS.map((r) => r.name).filter((name) => name !== 'Lobby')

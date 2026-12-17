@@ -15,6 +15,8 @@ const Rundown = lazy(() => import('./pages/Rundown'))
 const Contacts = lazy(() => import('./pages/Contacts'))
 const Shared = lazy(() => import('./pages/Shared'))
 const FloorPlan = lazy(() => import('./pages/FloorPlan'))
+const GuestSurvey = lazy(() => import('./pages/GuestSurvey'))
+const GuestDataPage = lazy(() => import('./pages/GuestDataPage'))
 
 function NavigationHistory() {
   const location = useLocation()
@@ -117,6 +119,7 @@ function Private() {
       <Route path="/gallery" element={<Gallery />} />
       <Route path="/events/new" element={<EventForm />} />
       <Route path="/events/:id" element={<EventPage />} />
+      <Route path="/events/:id/guests" element={<GuestDataPage />} />
       <Route path="/events/:id/edit" element={<EventForm />} />
       <Route path="/events/:id/update" element={<PostEvent />} />
       <Route path="/events/:id/rundown" element={<Rundown />} />
@@ -138,6 +141,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
           <Route path="/s/:token" element={<Shared />} />
+          <Route path="/guest/:token" element={<GuestSurvey />} />
           <Route path="/*" element={<StoreProvider key={user?.id ?? 'signed-out'}><Private /></StoreProvider>} />
         </Routes>
       </Suspense>

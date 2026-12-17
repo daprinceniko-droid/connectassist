@@ -13,8 +13,16 @@ export const KIND_META: Record<PlanKind, { name: string; w: number; h: number; s
   door: { name: 'Door', w: 100, h: 8 },
   seating: { name: 'Seating block', w: 250, h: 400 },
   custom: { name: 'Custom element', w: 200, h: 100, label: 'Custom' },
+  arrow: { name: 'Arrow', w: 200, h: 10 },
 }
-export const PALETTE: PlanKind[] = ['round', 'long', 'sofa', 'stage', 'bar', 'plant', 'dj']
+export const ARROW_COLORS = [
+  { name: 'Black', value: '#0a0a0a' },
+  { name: 'Red', value: '#d94f4f' },
+  { name: 'Blue', value: '#3578e5' },
+  { name: 'Green', value: '#2f855a' },
+  { name: 'Orange', value: '#e3a72f' },
+] as const
+export const PALETTE: PlanKind[] = ['round', 'long', 'sofa', 'stage', 'bar', 'plant', 'dj', 'arrow']
 export const snap = (v: number) => Math.round(v / 10) * 10
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 

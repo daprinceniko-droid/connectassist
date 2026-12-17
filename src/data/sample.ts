@@ -28,7 +28,7 @@ export function buildSample(): { events: EventRec[]; contacts: Contact[] } {
       notes: o.notes ?? '', foodBeverage: o.fb ?? '', bookedBy: 'Pawl Berger', seriesId: null, repeat: null, coverUrl: null, needsFloorPlan, floorPlan: o.plan && needsFloorPlan ? starterPlan(o.room, o.plan) : null, staffCount: o.staff ?? null,
       schedule: o.rows ? timeline(o.time, o.rows) : [],
       todos: o.off >= 0 ? todo(...(o.todos ?? [])) : [],
-      contactIds: o.people.map((p) => p.id), shareToken: null, isSample: true, createdAt: now,
+      contactIds: o.people.map((p) => p.id), shareToken: null, guestSurveyToken: null, guests: [], isSample: true, createdAt: now,
     }
   }
   const events = [

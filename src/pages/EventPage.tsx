@@ -10,7 +10,7 @@ import { repeatEvery } from '../lib/recurrence'
 import { fmtFull, todayISO, uid } from '../lib/dates'
 import { useToast } from '../state/ToastProvider'
 import { EVENT_TYPES } from '../types'
-import { previousNonEventOverviewIndex } from '../lib/navigationHistory'
+import { previousNonEventOverviewIndex, previousNonEventWorkflowIndex } from '../lib/navigationHistory'
 
 export default function EventPage() {
   const { id } = useParams()
@@ -19,12 +19,15 @@ export default function EventPage() {
   const [newTodoText, setNewTodoText] = useState('')
   const nav = useNavigate()
   const location = useLocation()
+  const skipEventBack = (location.state as { skipEventBack?: boolean } | null)?.skipEventBack
   const selectedGalleryType = (location.state as { galleryType?: string } | null)?.galleryType
   const galleryType = EVENT_TYPES.find((eventType) => eventType === selectedGalleryType)
   const galleryPath = galleryType ? `/gallery?type=${encodeURIComponent(galleryType)}` : '/gallery'
   const toast = useToast()
   const historyIndex = typeof window.history.state?.idx === 'number' ? window.history.state.idx : 0
-  const previousIndex = previousNonEventOverviewIndex(historyIndex)
+  const previousIndex = id && skipEventBack
+    ? previousNonEventWorkflowIndex(historyIndex, id)
+    : previousNonEventOverviewIndex(historyIndex)
   const canGoBack = historyIndex > 0
   const goBack = () => {
     if (previousIndex == null) nav(galleryPath, { replace: true })
@@ -87,6 +90,7 @@ export default function EventPage() {
             <p className="subtitle">{whenShort(e)} · {rooms.join(', ')} · {e.type}</p>
             <div className="actions">
               <Link className="btn primary" to={`/events/${e.id}/edit`} state={galleryType ? { galleryType } : undefined}>Edit</Link>
+              <Link className="btn" to={`/events/${e.id}/guests`}>Guest Data</Link>
               <Link className="btn" to={`/events/new?from=${e.id}`} state={galleryType ? { galleryType } : undefined}>Reuse this event</Link>
               <button type="button" className="btn" onClick={() => setConfirmDel(true)}>Delete event</button>
             </div>
@@ -100,6 +104,7 @@ export default function EventPage() {
           </div>
           <div className="actions">
             <Link className="btn primary" to={`/events/${e.id}/edit`} state={galleryType ? { galleryType } : undefined}>Edit</Link>
+            <Link className="btn" to={`/events/${e.id}/guests`}>Guest Data</Link>
             <Link className="btn" to={`/events/new?from=${e.id}`} state={galleryType ? { galleryType } : undefined}>Reuse this event</Link>
             <button type="button" className="btn" onClick={() => setConfirmDel(true)}>Delete event</button>
           </div>
@@ -233,24 +238,24 @@ export default function EventPage() {
             <NotesBox white value={e.notes} onSave={(v) => patchEventWithStatus(e.id, { notes: v })} />
           </section>
         </div>
-        {confirmDel && (
-          <Modal
-            title={series.length ? 'Delete from the series?' : 'Delete this event?'}
-            lead={series.length
-              ? `“${e.name}” repeats ${e.repeat ? repeatEvery(e.repeat) : ''}. Delete only this one, or this one and the ${upcomingInSeries.length} upcoming after it. Past events are never touched. This can’t be undone.`
-              : `“${e.name}” and its rundown will be removed from the archive. This can’t be undone.`}
-            onClose={() => setConfirmDel(false)}
-          >
-            <div className="foot">
-              <button type="button" className="btn outline" onClick={() => setConfirmDel(false)}>Keep event</button>
-              {series.length > 0 && upcomingInSeries.length > 0 && (
-                <button type="button" className="btn outline" onClick={deleteUpcomingEvents}>This and all upcoming</button>
-              )}
-              <button type="button" className="btn primary" onClick={deleteCurrentEvent}>{series.length ? 'Only this event' : 'Delete event'}</button>
-            </div>
-          </Modal>
-        )}
       </div>
+      {confirmDel && (
+        <Modal
+          title={series.length ? 'Delete from the series?' : 'Delete this event?'}
+          lead={series.length
+            ? `“${e.name}” repeats ${e.repeat ? repeatEvery(e.repeat) : ''}. Delete only this one, or this one and the ${upcomingInSeries.length} upcoming after it. Past events are never touched. This can’t be undone.`
+            : `“${e.name}” and its rundown will be removed from the archive. This can’t be undone.`}
+          onClose={() => setConfirmDel(false)}
+        >
+          <div className="foot">
+            <button type="button" className="btn outline" onClick={() => setConfirmDel(false)}>Keep event</button>
+            {series.length > 0 && upcomingInSeries.length > 0 && (
+              <button type="button" className="btn outline" onClick={deleteUpcomingEvents}>This and all upcoming</button>
+            )}
+            <button type="button" className="btn primary" onClick={deleteCurrentEvent}>{series.length ? 'Only this event' : 'Delete event'}</button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

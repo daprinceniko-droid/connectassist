@@ -165,6 +165,11 @@ export default function Gallery() {
         {activeOverview && (() => {
           const event = events.find((item) => item.id === activeOverview.id)
           if (!event) return null
+          const guestRatings = event.guests.map((guest) => guest.surveyRating).filter((rating): rating is number => rating != null)
+          const averageRating = guestRatings.length
+            ? guestRatings.reduce((total, rating) => total + rating, 0) / guestRatings.length
+            : null
+          const ratingStars = averageRating == null ? '' : Array.from({ length: 5 }, (_, index) => index < Math.round(averageRating) ? '★' : '☆').join('')
           return createPortal(
             <div
               ref={overviewRef}
@@ -176,6 +181,13 @@ export default function Gallery() {
                 <span><small>Capacity</small><b>{event.expectedGuests ?? 'Not set'}</b></span>
                 <span><small>Sign-ups</small><b>{event.signups ?? 'Not recorded'}</b></span>
                 <span><small>Show-ups</small><b>{event.actualGuests ?? 'Not recorded'}</b></span>
+                <span>
+                  <small>Guest rating</small>
+                  {averageRating == null
+                    ? <b>Not rated</b>
+                    : <b className="ecard-rating"><span className="ecard-rating-stars" aria-label={`${averageRating.toFixed(1)} out of 5 stars`}>{ratingStars}</span>{averageRating.toFixed(1)} / 5</b>}
+                  {averageRating != null && <small>{guestRatings.length} response{guestRatings.length === 1 ? '' : 's'}</small>}
+                </span>
               </div>
               <div className="ecard-overview-reflection">
                 <small>How it went</small>

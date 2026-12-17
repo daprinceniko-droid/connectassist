@@ -64,8 +64,24 @@ create table if not exists events (
   todos jsonb not null default '[]',
   contact_ids uuid[] not null default '{}',
   share_token text unique,
+  guest_survey_token text,
   is_sample boolean not null default false,
   created_at timestamptz not null default now()
+);
+create unique index if not exists events_guest_survey_token_idx
+  on events (guest_survey_token) where guest_survey_token is not null;
+
+create table if not exists event_guests (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references events(id) on delete cascade,
+  team_id uuid not null default public.current_team_id() references teams(id) on delete cascade,
+  name text not null default '',
+  email text not null,
+  survey_rating int check (survey_rating between 1 and 5),
+  meaningful_connection boolean,
+  registered_at timestamptz not null default now(),
+  surveyed_at timestamptz,
+  unique (event_id, email)
 );
 -- v2 columns for projects created before the BEO update (safe to re-run)
 alter table events add column if not exists end_date date;
@@ -76,6 +92,7 @@ alter table events add column if not exists series_id uuid;
 alter table events add column if not exists repeat_rule text;
 alter table events add column if not exists signup_count int;
 alter table events add column if not exists floor_plans jsonb not null default '[]';
+alter table events add column if not exists guest_survey_token text;
 alter table contacts add column if not exists team_id uuid references teams(id);
 alter table events add column if not exists team_id uuid references teams(id);
 create index if not exists events_series_idx on events (series_id);
@@ -109,6 +126,8 @@ alter table floor_plan_presets alter column team_id set default public.current_t
 alter table floor_plan_presets alter column team_id set not null;
 create index if not exists contacts_team_idx on contacts (team_id);
 create index if not exists events_team_idx on events (team_id);
+create index if not exists event_guests_team_idx on event_guests (team_id);
+create index if not exists event_guests_event_idx on event_guests (event_id);
 create index if not exists floor_plan_presets_team_idx on floor_plan_presets (team_id);
 create unique index if not exists contact_categories_team_name_idx on contact_categories (team_id, lower(name));
 
@@ -122,6 +141,7 @@ alter table teams enable row level security;
 alter table team_members enable row level security;
 alter table contacts enable row level security;
 alter table events enable row level security;
+alter table event_guests enable row level security;
 alter table floor_plan_presets enable row level security;
 alter table contact_categories enable row level security;
 alter table user_preferences enable row level security;
@@ -132,6 +152,7 @@ drop policy if exists "members read their team" on teams;
 drop policy if exists "users read own team assignment" on team_members;
 drop policy if exists "team members access" on contacts;
 drop policy if exists "team members access" on events;
+drop policy if exists "team members access" on event_guests;
 drop policy if exists "team members access" on floor_plan_presets;
 drop policy if exists "team members read contact categories" on contact_categories;
 drop policy if exists "team members add contact categories" on contact_categories;
@@ -147,6 +168,21 @@ create policy "team members access" on contacts for all to authenticated
 create policy "team members access" on events for all to authenticated
   using (team_id = (select public.current_team_id()))
   with check (team_id = (select public.current_team_id()));
+create policy "team members access" on event_guests for all to authenticated
+  using (
+    team_id = (select public.current_team_id())
+    and exists (
+      select 1 from public.events e
+      where e.id = event_guests.event_id and e.team_id = (select public.current_team_id())
+    )
+  )
+  with check (
+    team_id = (select public.current_team_id())
+    and exists (
+      select 1 from public.events e
+      where e.id = event_guests.event_id and e.team_id = (select public.current_team_id())
+    )
+  );
 create policy "team members access" on floor_plan_presets for all to authenticated
   using (team_id = (select public.current_team_id()))
   with check (team_id = (select public.current_team_id()));
@@ -191,3 +227,56 @@ language sql security definer set search_path = public as $$
 $$;
 revoke all on function get_shared_event(text) from public;
 grant execute on function get_shared_event(text) to anon, authenticated;
+
+-- Public survey endpoint returns only the event title and date; submissions only update the
+-- matching guest email and the two fixed answers on that event.
+create or replace function public.get_guest_survey(p_token text) returns jsonb
+language sql security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object('name', e.name, 'date', e.date)
+  from public.events e
+  where e.guest_survey_token = p_token and p_token is not null and length(p_token) >= 12;
+$$;
+
+create or replace function public.submit_guest_survey(
+  p_token text,
+  p_email text,
+  p_rating int,
+  p_meaningful_connection boolean
+) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  target_event_id uuid;
+  normalized_email text := lower(btrim(p_email));
+begin
+  if p_token is null or length(p_token) < 12 then
+    raise exception 'Survey link is invalid';
+  end if;
+  if normalized_email is null or length(normalized_email) > 254
+     or normalized_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
+    raise exception 'Enter a valid email address';
+  end if;
+  if p_rating is null or p_rating < 1 or p_rating > 5 then
+    raise exception 'Rating must be between 1 and 5';
+  end if;
+  if p_meaningful_connection is null then
+    raise exception 'Select whether you made a meaningful connection';
+  end if;
+
+  select e.id into target_event_id from public.events e
+  where e.guest_survey_token = p_token for update;
+  if target_event_id is null then raise exception 'This survey link is no longer available'; end if;
+
+  insert into public.event_guests (event_id, team_id, email, survey_rating, meaningful_connection, surveyed_at)
+  select e.id, e.team_id, normalized_email, p_rating, p_meaningful_connection, now()
+  from public.events e where e.id = target_event_id
+  on conflict (event_id, email) do update set
+    survey_rating = excluded.survey_rating,
+    meaningful_connection = excluded.meaningful_connection,
+    surveyed_at = now();
+end;
+$$;
+
+revoke all on function public.get_guest_survey(text) from public;
+revoke all on function public.submit_guest_survey(text, text, int, boolean) from public;
+grant execute on function public.get_guest_survey(text) to anon, authenticated;
+grant execute on function public.submit_guest_survey(text, text, int, boolean) to anon, authenticated;

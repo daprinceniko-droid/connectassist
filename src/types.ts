@@ -19,6 +19,21 @@ export interface ScheduleItem {
 
 export interface Todo { id: string; text: string; done: boolean }
 
+export interface GuestRecord {
+  id: string
+  name: string
+  email: string
+  surveyRating: number | null
+  meaningfulConnection: boolean | null
+  registeredAt: string
+  surveyedAt: string | null
+}
+
+export interface GuestSurveyEvent {
+  name: string
+  date: string
+}
+
 /** How a recurring event repeats. */
 export type Repeat = 'weekly' | 'biweekly' | 'monthly'
 
@@ -50,6 +65,8 @@ export interface EventRec {
   todos: Todo[]
   contactIds: string[]
   shareToken: string | null
+  guestSurveyToken: string | null
+  guests: GuestRecord[]
   isSample: boolean
   createdAt: string
 }
@@ -86,10 +103,11 @@ export interface SharedEvent {
   contacts: { name: string; category: string }[]
 }
 
-export type PlanKind = 'round' | 'long' | 'sofa' | 'stage' | 'bar' | 'plant' | 'dj' | 'door' | 'seating' | 'custom'
+export type PlanKind = 'round' | 'long' | 'sofa' | 'stage' | 'bar' | 'plant' | 'dj' | 'door' | 'seating' | 'custom' | 'arrow'
 /** All sizes in centimetres; x/y are the item's centre. */
 export interface PlanItem {
   id: string; kind: PlanKind; x: number; y: number; w: number; h: number; rot: number
   seats?: number; cols?: number; rows?: number; label?: string
+  color?: string
 }
 export interface FloorPlan { room: string; name?: string; items: PlanItem[]; geometryVersion?: number }

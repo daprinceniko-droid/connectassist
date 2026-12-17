@@ -300,8 +300,7 @@ export default function Dashboard() {
         <div className="mid">
           <Link to="/events/new" className="tile span">New Event <span className="arrow" aria-hidden>↗</span></Link>
           <Link to="/gallery" className="tile span">Gallery <span className="arrow" aria-hidden>↗</span></Link>
-          <Link to="/contacts" className="tile small">Contacts</Link>
-          <div className="tile small soon" aria-disabled>Guest Stats <span className="pill grey" style={{ fontSize: 12 }}>Soon</span></div>
+          <Link to="/contacts" className="tile span">Contacts <span className="arrow" aria-hidden>↗</span></Link>
         </div>
 
         <section className="cal" aria-label="Calendar">

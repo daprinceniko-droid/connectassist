@@ -2,7 +2,7 @@ export const PALETTE_STORAGE_KEY = 'connectassist-palette'
 export const PALETTE_USER_STORAGE_KEY = 'connectassist-palette-user'
 
 export const PALETTES = [
-  { id: '0', name: 'Palette 0 · Default', colors: ['#0a0a0a', '#f3f3f3', '#fff'], foreground: '#fff' },
+  { id: '0', name: 'Palette 0 · Default', colors: ['#0a0a0a', '#ededed', '#fff'], foreground: '#fff' },
   { id: '1', name: 'Palette 1', colors: ['#3a71de', '#fff', '#ffcfd6'], foreground: '#fff' },
   { id: '2', name: 'Palette 2', colors: ['#8a1738', '#fff', '#f3cea1'], foreground: '#fff' },
   { id: '3', name: 'Palette 3', colors: ['#ff882e', '#fff', '#e8eb80'], foreground: '#0a0a0a' },

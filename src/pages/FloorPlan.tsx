@@ -6,8 +6,7 @@ import { Back, Modal } from '../components/ui'
 import PlanSvg, { type PlanHandlers } from '../components/PlanSvg'
 import { fmtFull, fmtShort, todayISO, uid } from '../lib/dates'
 import { ROOM_NAMES, roomLayout } from '../lib/rooms'
-import { KIND_META, PALETTE, WINTERGARDEN_GEOMETRY_VERSION, clampItem, cloneItems, floorPlanName, floorPlansOf, itemName, newItem, normalizeFloorPlanGeometry, snap, statLabel } from '../lib/plan'
-import { downloadFloorPlanPdf } from '../lib/pdf'
+import { ARROW_COLORS, KIND_META, PALETTE, WINTERGARDEN_GEOMETRY_VERSION, clampItem, cloneItems, floorPlanName, floorPlansOf, itemName, newItem, normalizeFloorPlanGeometry, snap, statLabel } from '../lib/plan'
 import { lastDay } from '../lib/select'
 import type { FloorPlan, PlanItem, PlanKind } from '../types'
 
@@ -36,6 +35,7 @@ function PalIcon({ kind }: { kind: PlanKind }) {
       {kind === 'plant' && <><circle cx="23" cy="14" r="9" fill="#d0d0d0" /><circle cx="23" cy="14" r="3.5" fill="#444" /></>}
       {kind === 'dj' && <rect x="13" y="3" width="20" height="22" rx="6" {...s} />}
       {kind === 'door' && <rect x="6" y="12" width="34" height="3" fill={INK} />}
+      {kind === 'arrow' && <path d="M5 14h25m-8-7 8 7-8 7" fill="none" stroke={INK} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
       {kind === 'seating' && [0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((c) => <circle key={`${r}${c}`} cx={12 + c * 7.5} cy={6 + r * 8} r="2.8" {...s} strokeWidth="1.1" />))}
     </svg>
   )
@@ -69,6 +69,7 @@ export default function FloorPlanPage() {
   const [past, setPast] = useState<FloorPlan[]>([])
   const [future, setFuture] = useState<FloorPlan[]>([])
   const [sel, setSel] = useState<string | null>(null)
+  const [arrowColorOpen, setArrowColorOpen] = useState(false)
   const [saved, setSaved] = useState<'idle' | 'dirty' | 'saved'>(() => wintergardenMigrated.current ? 'dirty' : 'idle')
   const [modal, setModal] = useState<'reuse' | 'custom' | null>(null)
   const [reuseQuery, setReuseQuery] = useState('')
@@ -77,6 +78,7 @@ export default function FloorPlanPage() {
   const fpScrollRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null)
   const rotationDrag = useRef<{ id: string; lastAngle: number; moved: boolean } | null>(null)
+  const arrowDrag = useRef<{ id: string; endpoint: 'start' | 'end'; fixedX: number; fixedY: number; offsetX: number; offsetY: number; moved: boolean } | null>(null)
   const room = roomLayout(plan.room)
 
   /** Writes the plan to the event. Only does something if there are changes, unless `force` is set (the Save button). */
@@ -157,6 +159,7 @@ export default function FloorPlanPage() {
   }
 
   const selected = plan.items.find((i) => i.id === sel) ?? null
+  const selectedArrowColor = ARROW_COLORS.find((color) => color.value === selected?.color) ?? ARROW_COLORS[0]
   const patchItem = (patch: Partial<PlanItem>) => selected && commit(edited(plan.items.map((i) => (i.id === selected.id ? { ...i, ...patch } : i))))
   const add = (kind: PlanKind, x?: number, y?: number, o: Partial<PlanItem> = {}) => {
     if (plan.items.filter((item) => item.kind === kind).length >= MAX_ITEMS_PER_KIND) {
@@ -236,6 +239,57 @@ export default function FloorPlanPage() {
       updatePlan({ ...planRef.current, items: planRef.current.items.map((i) => (i.id === it.id ? clampItem({ ...i, x: nx, y: ny }, room) : i)) })
     },
     up: () => { drag.current = null },
+    arrowDown: (ev, it, endpoint) => {
+      ev.stopPropagation()
+      setSel(it.id)
+      const direction = (it.rot * Math.PI) / 180
+      const draggedSign = endpoint === 'start' ? -1 : 1
+      const fixedSign = endpoint === 'start' ? 1 : -1
+      const scale = room.itemVisualScale ?? 1
+      const pointer = toSvg(ev)
+      const draggedX = it.x + Math.cos(direction) * it.w / 2 * draggedSign * scale
+      const draggedY = it.y + Math.sin(direction) * it.w / 2 * draggedSign * scale
+      arrowDrag.current = {
+        id: it.id,
+        endpoint,
+        fixedX: it.x + Math.cos(direction) * it.w / 2 * fixedSign * scale,
+        fixedY: it.y + Math.sin(direction) * it.w / 2 * fixedSign * scale,
+        offsetX: pointer.x - draggedX,
+        offsetY: pointer.y - draggedY,
+        moved: false,
+      }
+      ev.currentTarget.setPointerCapture(ev.pointerId)
+    },
+    arrowMove: (ev, it) => {
+      const state = arrowDrag.current
+      if (!state || state.id !== it.id) return
+      const pointer = toSvg(ev)
+      const target = {
+        x: Math.max(0, Math.min(room.w, pointer.x - state.offsetX)),
+        y: Math.max(0, Math.min(room.h, pointer.y - state.offsetY)),
+      }
+      const start = state.endpoint === 'start' ? target : { x: state.fixedX, y: state.fixedY }
+      const end = state.endpoint === 'end' ? target : { x: state.fixedX, y: state.fixedY }
+      const dx = end.x - start.x, dy = end.y - start.y
+      const angle = Math.atan2(dy, dx)
+      const scale = room.itemVisualScale ?? 1
+      const width = Math.max(48, Math.hypot(dx, dy) / scale)
+      const halfDisplayedWidth = width * scale / 2
+      const centerX = state.endpoint === 'end'
+        ? state.fixedX + Math.cos(angle) * halfDisplayedWidth
+        : state.fixedX - Math.cos(angle) * halfDisplayedWidth
+      const centerY = state.endpoint === 'end'
+        ? state.fixedY + Math.sin(angle) * halfDisplayedWidth
+        : state.fixedY - Math.sin(angle) * halfDisplayedWidth
+      const current = planRef.current.items.find((item) => item.id === it.id)
+      if (!current) return
+      const next = { ...current, x: centerX, y: centerY, w: width, rot: angle * 180 / Math.PI }
+      if (next.x === current.x && next.y === current.y && next.w === current.w && next.rot === current.rot) return
+      if (!state.moved) { push(); state.moved = true }
+      dirty.current = true
+      updatePlan({ ...planRef.current, items: planRef.current.items.map((item) => item.id === it.id ? next : item) })
+    },
+    arrowUp: () => { arrowDrag.current = null },
     rotateDown: (ev, it) => {
       ev.stopPropagation()
       setSel(it.id)
@@ -316,7 +370,6 @@ export default function FloorPlanPage() {
           <span className={`pill ${saved === 'dirty' ? 'dark' : ''}`} style={{ alignSelf: 'center' }} aria-live="polite">{status}</span>
           <button className="btn primary" disabled={saved === 'saved' || (saved === 'idle' && hasSavedPlans)} onClick={() => void flush(true)}>Save</button>
           <button className="btn" onClick={() => { setReuseQuery(''); setModal('reuse') }}>Reuse previous floor plan</button>
-          <button className="btn" onClick={async () => { await downloadFloorPlanPdf(e.name, e.date, plan); toast('PDF exported') }}>Export PDF</button>
         </div>
       </div>
 
@@ -364,8 +417,22 @@ export default function FloorPlanPage() {
                   {isSeating && <div className="field"><label htmlFor="co">Per row</label><input id="co" className="input" type="number" min={1} max={30} value={selected.cols ?? 1} onChange={(ev) => { const c = Math.min(30, Math.max(1, Number(ev.target.value) || 1)); patchItem({ cols: c, w: c * 50 }) }} /></div>}
                   <div className="field"><label htmlFor="rt">Rotation</label><input id="rt" className="input" type="number" step={15} value={selected.rot} onChange={(ev) => patchItem({ rot: ((Number(ev.target.value) || 0) % 360 + 360) % 360 })} /></div>
                   {resizable && <div className="field"><label htmlFor="wd">Width (m)</label><input id="wd" className="input" type="number" min={0.1} step={0.1} value={+(selected.w / 100).toFixed(2)} onChange={(ev) => patchItem({ w: Math.max(10, Math.round((Number(ev.target.value) || 0.1) * 100)) })} /></div>}
-                  {resizable && selected.kind !== 'door' && <div className="field"><label htmlFor="ln">Length (m)</label><input id="ln" className="input" type="number" min={0.1} step={0.1} value={+(selected.h / 100).toFixed(2)} onChange={(ev) => patchItem({ h: Math.max(10, Math.round((Number(ev.target.value) || 0.1) * 100)) })} /></div>}
+                  {resizable && !['door', 'arrow'].includes(selected.kind) && <div className="field"><label htmlFor="ln">Length (m)</label><input id="ln" className="input" type="number" min={0.1} step={0.1} value={+(selected.h / 100).toFixed(2)} onChange={(ev) => patchItem({ h: Math.max(10, Math.round((Number(ev.target.value) || 0.1) * 100)) })} /></div>}
                 </div>
+                {selected.kind === 'arrow' && <div className="field" style={{ marginTop: 12 }}>
+                  <span className="label" id="arrow-color-label">Arrow color</span>
+                  <div className="arrow-color-picker" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setArrowColorOpen(false) }}>
+                    <button type="button" className="arrow-color-trigger" aria-labelledby="arrow-color-label" aria-haspopup="true" aria-expanded={arrowColorOpen} onClick={() => setArrowColorOpen(!arrowColorOpen)}>
+                      <span className="arrow-color-current" style={{ backgroundColor: selectedArrowColor.value }} />
+                      <svg className="arrow-color-chevron" viewBox="0 0 16 16" aria-hidden><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    </button>
+                    {arrowColorOpen && <div className="arrow-color-menu" role="group" aria-label="Arrow colors">
+                      {ARROW_COLORS.map((color) => <button key={color.value} type="button" className="arrow-color-option" title={color.name} aria-label={color.name} aria-pressed={color.value === selectedArrowColor.value} onClick={() => { patchItem({ color: color.value }); setArrowColorOpen(false) }}>
+                        <span style={{ backgroundColor: color.value }} />
+                      </button>)}
+                    </div>}
+                  </div>
+                </div>}
                 {!['round', 'plant', 'door', 'seating'].includes(selected.kind) && <div className="field" style={{ marginTop: 12 }}><label htmlFor="lb">Label</label><input id="lb" className="input" value={selected.label ?? KIND_META[selected.kind].label ?? ''} onChange={(ev) => patchItem({ label: ev.target.value })} /></div>}
                 <div style={{ display: 'flex', gap: 10, marginTop: 16 }}><button className="btn white" onClick={duplicate}>Duplicate</button><button className="btn outline" onClick={remove}>Delete</button></div>
               </>)}
