@@ -17,7 +17,17 @@ export interface Db {
   deleteContact(id: string): Promise<void>
   getShared(token: string): Promise<SharedEvent | null>
   getGuestSurvey(token: string): Promise<GuestSurveyEvent | null>
-  submitGuestSurvey(token: string, email: string, rating: number, meaningfulConnection: boolean): Promise<void>
+  submitGuestSurvey(
+    token: string,
+    email: string,
+    fullName: string,
+    rating: number,
+    meaningfulConnection: boolean,
+    wouldComeAgain: boolean,
+    welcomeRating: number,
+    firstTshEvent: boolean,
+    consentToStore: boolean,
+  ): Promise<void>
   insertMany(events: EventRec[], contacts: Contact[]): Promise<void>
   deleteSample(): Promise<void>
 }

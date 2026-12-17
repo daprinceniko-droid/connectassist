@@ -25,6 +25,10 @@ export interface GuestRecord {
   email: string
   surveyRating: number | null
   meaningfulConnection: boolean | null
+  wouldComeAgain: boolean | null
+  welcomeRating: number | null
+  firstTshEvent: boolean | null
+  consentToStore: boolean
   registeredAt: string
   surveyedAt: string | null
 }

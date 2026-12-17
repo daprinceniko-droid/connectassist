@@ -67,7 +67,7 @@ export const localDb: Db = {
     const event = read().events.find((item) => item.guestSurveyToken === token)
     return event ? { name: event.name, date: event.date } : null
   },
-  async submitGuestSurvey(token, email, rating, meaningfulConnection) {
+  async submitGuestSurvey(token, email, fullName, rating, meaningfulConnection, wouldComeAgain, welcomeRating, firstTshEvent, consentToStore) {
     const b = read()
     const event = b.events.find((item) => item.guestSurveyToken === token)
     if (!event) throw new Error('This survey link is no longer available')
@@ -76,10 +76,14 @@ export const localDb: Db = {
     const now = new Date().toISOString()
     const guest = {
       id: existing?.id ?? crypto.randomUUID(),
-      name: existing?.name ?? '',
+      name: fullName.trim(),
       email: normalizedEmail,
       surveyRating: rating,
       meaningfulConnection,
+      wouldComeAgain,
+      welcomeRating,
+      firstTshEvent,
+      consentToStore,
       registeredAt: existing?.registeredAt ?? now,
       surveyedAt: now,
     }

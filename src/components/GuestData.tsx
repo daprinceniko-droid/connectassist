@@ -61,7 +61,9 @@ export default function GuestData({ event, saveGuests, deleteGuest, saveSurveyTo
     }
     const guest: GuestRecord = {
       id: uid(), name: name.trim(), email: normalizedEmail, surveyRating: null,
-      meaningfulConnection: null, registeredAt: new Date().toISOString(), surveyedAt: null,
+      meaningfulConnection: null, wouldComeAgain: null, welcomeRating: null,
+      firstTshEvent: null, consentToStore: false,
+      registeredAt: new Date().toISOString(), surveyedAt: null,
     }
     if (await saveGuests([guest])) {
       setName('')
@@ -121,7 +123,7 @@ export default function GuestData({ event, saveGuests, deleteGuest, saveSurveyTo
       <div className="guest-survey-layout">
         <div className="guest-survey-info">
           <h2>Guest feedback survey</h2>
-          <p>Guests enter their email, rate the event from 1 to 5 stars, and say whether they made a meaningful connection.</p>
+          <p>Guests provide their name and email, answer the event questions, and consent to storing their survey answers.</p>
           {surveyUrl ? (
             <div className="guest-link-row">
               <a href={surveyUrl} target="_blank" rel="noreferrer">{surveyUrl}</a>
@@ -154,13 +156,16 @@ export default function GuestData({ event, saveGuests, deleteGuest, saveSurveyTo
       {event.guests.length ? (
         <div className="guest-table-wrap">
           <table className="guest-table">
-            <thead><tr><th>Name</th><th>Email</th><th>Rating</th><th>Meaningful connection</th><th aria-label="Actions" /></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Rating</th><th>Welcome</th><th>Come again</th><th>First TSH</th><th>Consent</th><th aria-label="Actions" /></tr></thead>
             <tbody>{event.guests.map((guest) => (
               <tr key={guest.id}>
                 <td>{guest.name || '—'}</td>
                 <td>{guest.email}</td>
                 <td>{guest.surveyRating == null ? 'Not completed' : `${guest.surveyRating} / 5`}</td>
-                <td>{guest.meaningfulConnection == null ? 'Not completed' : guest.meaningfulConnection ? 'Yes' : 'No'}</td>
+                <td>{guest.welcomeRating == null ? 'Not completed' : `${guest.welcomeRating} / 5`}</td>
+                <td>{guest.wouldComeAgain == null ? 'Not completed' : guest.wouldComeAgain ? 'Yes' : 'No'}</td>
+                <td>{guest.firstTshEvent == null ? 'Not completed' : guest.firstTshEvent ? 'Yes' : 'No'}</td>
+                <td>{guest.consentToStore ? 'Yes' : 'No'}</td>
                 <td><button type="button" className="guest-remove" aria-label={`Remove ${guest.name || guest.email}`} onClick={() => void removeGuest(guest.id)}>Remove</button></td>
               </tr>
             ))}</tbody>

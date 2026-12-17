@@ -224,6 +224,12 @@ h1, h2, h3, h4, h5, h6, .title, .tile, .theme-menu-title { font-family: 'Oswald 
 .star-options button.selected { color: #d78a00; }
 .guest-choice-row button { min-width: 90px; border: 1px solid var(--line); border-radius: 24px; padding: 11px 20px; background: #fff; }
 .guest-choice-row button.selected { border-color: var(--ink); background: var(--ink); color: #fff; }
+.guest-score-label { color: var(--card-muted); font-weight: 400; }
+.guest-score-row { display: flex; gap: 8px; }
+.guest-score-row button { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: #fff; font-size: 16px; font-weight: 600; }
+.guest-score-row button.selected { border-color: var(--ink); background: var(--ink); color: #fff; }
+.guest-consent { display: flex; align-items: flex-start; gap: 10px; color: var(--card-muted); font-size: 14px; line-height: 1.45; }
+.guest-consent input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--ink); }
 .stack { display: flex; flex-direction: column; gap: 24px; }
 .big-num { font-size: 72px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; margin: 28px 0 14px; }
 .big-dash { width: 86px; height: 8px; background: #fff; border-radius: 2px; margin: 38px 0 28px; }

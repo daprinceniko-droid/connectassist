@@ -31,6 +31,7 @@ export function parseGuestWorkbook(data: ArrayBuffer): { guests: GuestRecord[]; 
     }
     guests.push({
       id: uid(), name, email, surveyRating: null, meaningfulConnection: null,
+      wouldComeAgain: null, welcomeRating: null, firstTshEvent: null, consentToStore: false,
       registeredAt: new Date().toISOString(), surveyedAt: null,
     })
   }

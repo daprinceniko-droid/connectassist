@@ -6,10 +6,19 @@ export { supabaseConfigured }
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const guestFromRow = (r: any): GuestRecord => ({
   id: r.id, name: r.name, email: r.email, surveyRating: r.survey_rating,
-  meaningfulConnection: r.meaningful_connection, registeredAt: r.registered_at, surveyedAt: r.surveyed_at,
+  meaningfulConnection: r.meaningful_connection,
+  wouldComeAgain: r.would_come_again ?? null,
+  welcomeRating: r.welcome_rating ?? null,
+  firstTshEvent: r.first_tsh_event ?? null,
+  consentToStore: r.consent_to_store ?? false,
+  registeredAt: r.registered_at, surveyedAt: r.surveyed_at,
 })
 const guestToRow = (eventId: string, guest: GuestRecord) => ({
-  id: guest.id, event_id: eventId, name: guest.name, email: guest.email, registered_at: guest.registeredAt,
+  id: guest.id, event_id: eventId, name: guest.name, email: guest.email,
+  survey_rating: guest.surveyRating, meaningful_connection: guest.meaningfulConnection,
+  would_come_again: guest.wouldComeAgain, welcome_rating: guest.welcomeRating,
+  first_tsh_event: guest.firstTshEvent, consent_to_store: guest.consentToStore,
+  registered_at: guest.registeredAt, surveyed_at: guest.surveyedAt,
 })
 const eventFromRow = (r: any, guests: GuestRecord[]): EventRec => ({
   id: r.id, name: r.name, date: r.date, time: r.time, endDate: r.end_date ?? null, endTime: r.end_time ?? null, room: r.room, type: normalizeType(r.type),
@@ -87,9 +96,12 @@ export const supabaseDb: Db = {
     if (error) throw new Error(error.message)
     return (data as GuestSurveyEvent | null) ?? null
   },
-  async submitGuestSurvey(token, email, rating, meaningfulConnection) {
+  async submitGuestSurvey(token, email, fullName, rating, meaningfulConnection, wouldComeAgain, welcomeRating, firstTshEvent, consentToStore) {
     const { error } = await supabase.rpc('submit_guest_survey', {
-      p_token: token, p_email: email, p_rating: rating, p_meaningful_connection: meaningfulConnection,
+      p_token: token, p_email: email, p_full_name: fullName, p_rating: rating,
+      p_meaningful_connection: meaningfulConnection, p_would_come_again: wouldComeAgain,
+      p_welcome_rating: welcomeRating, p_first_tsh_event: firstTshEvent,
+      p_consent_to_store: consentToStore,
     })
     if (error) throw new Error(error.message)
   },
